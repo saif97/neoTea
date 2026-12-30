@@ -211,7 +211,7 @@ vim.api.nvim_create_autocmd("FileType", {
 
 Start a word with `@` for files, `/` for commands or `$` for skills. neotea asks the thread's machine, using its worktree or project folder and the chosen provider. Completing a file inserts its path as text.
 
-Neovim's menu opens as you type. `Ctrl-Space` asks again and shows any error. Use `Ctrl-n` and `Ctrl-p` to choose, `Enter` to accept without sending, or `Ctrl-e` to dismiss.
+Neovim's menu opens as you type, with at most 10 rows and no wider than the message box. A smaller `pumheight` or `pummaxwidth` of yours stays. `Ctrl-Space` asks again and shows any error. Use `Ctrl-n` and `Ctrl-p` to choose, `Enter` to accept without sending, or `Ctrl-e` to dismiss.
 
 ## Model, effort and permission mode
 

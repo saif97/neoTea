@@ -5,6 +5,30 @@ local screen, drafts = require("neotea_ui.screen"), require("neotea_ui.drafts")
 local layout = require("neotea_ui.layout")
 local M = {}
 
+local ROWS = 10
+local saved -- the user's menu options while our menu is open
+
+-- Neovim sizes the menu to its longest row and to the whole screen. Keep it short and inside the message box.
+-- These options are global and read again on every selection, so they stay changed until the menu closes.
+local function show(win, start, items)
+  saved = saved or { pumheight = vim.o.pumheight, pummaxwidth = vim.o.pummaxwidth }
+  local width = api.nvim_win_get_width(win)
+  local column = fn.screenpos(win, fn.line("."), start).col - api.nvim_win_get_position(win)[2]
+  for name, limit in pairs({ pumheight = ROWS, pummaxwidth = math.max(width - column, math.floor(width / 2)) }) do
+    vim.o[name] = saved[name] > 0 and math.min(saved[name], limit) or limit
+  end
+  fn.complete(start, items)
+end
+
+api.nvim_create_autocmd("CompleteDone", { group = api.nvim_create_augroup("neotea_completion", {}), callback = function()
+  -- A new list replaces the old one with the same event, and is open again by then.
+  vim.schedule(function()
+    if not saved or fn.pumvisible() == 1 then return end
+    for name, value in pairs(saved) do vim.o[name] = value end
+    saved = nil
+  end)
+end })
+
 function M.request(ui, manual)
   local S = ui.state
   if not S or api.nvim_get_current_win() ~= S.win.input or fn.mode() ~= "i" then return end
@@ -33,7 +57,7 @@ function M.request(ui, manual)
         if manual or pair then layout.hint(err or "No matches") end
         return
       end
-      fn.complete(start, items)
+      show(S.win.input, start, items)
     end)
   end, manual and 0 or 150)
 end
