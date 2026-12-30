@@ -199,12 +199,25 @@ local function refresh(S, name, rows, follow)
   draw.refresh(S.win[name], S.buf[name], rows, follow)
 end
 
+-- Two writers of one winbar make it flicker, so another plugin's stays. Once that is cleared, the title comes back.
+local function draw_title(S, win, bar)
+  local now = vim.wo[win].winbar
+  if S.title and now ~= S.title and now ~= "" then
+    if not S.title_warned then
+      S.title_warned = true
+      layout.notify("another plugin's winbar hides the title row, see the README", vim.log.levels.WARN)
+    end
+    return
+  end
+  S.title = bar
+  if now ~= bar then vim.wo[win][0].winbar = bar end
+end
+
 local drawers = {}
 
 function drawers.conversation(S, ctx)
   local win, buf = S.win.conversation, S.buf.conversation
-  local bar = draw.statusline(hook(S, "conversation", "title", ctx))
-  if vim.wo[win].winbar ~= bar then vim.wo[win][0].winbar = bar end
+  draw_title(S, win, draw.statusline(hook(S, "conversation", "title", ctx)))
   -- A reconnect unloads the thread for a moment. Keep showing what was there.
   if ctx.thread and not ctx.thread.loaded and S.drawn == S.id then return end
   S.drawn = ctx.thread and ctx.thread.loaded and S.id or nil

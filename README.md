@@ -26,7 +26,7 @@ git clone https://github.com/saif97/neoTea.git ~/.local/share/nvim/site/pack/plu
 
 Restart Neovim and run `:Neotea`. You don't have to call `setup()`.
 
-lualine draws its winbar over neotea's title row. If you use one, turn it off there:
+If you gave lualine a `winbar`, it draws over neotea's title row, and neotea warns about it. Turn it off there:
 
 ```lua
 require("lualine").setup({ options = { disabled_filetypes = { winbar = { "neotea", "neotea-compose" } } } })
