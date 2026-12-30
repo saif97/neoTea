@@ -176,6 +176,19 @@ n:keys("i", "<CR>")
 t.equal(n:calls("send"), { { "laptop/t1", "my draft" } }, "and the draft goes out")
 n:stop()
 
+-- The card shows this computer's CPU, memory and disk only for threads on it
+n = t.start(200, 60, start)
+n:lua("api.set_connection('online', nil, 'laptop')")
+n:open("t1")
+n:has("card", "Memory", "a devbox thread: the numbers of this computer")
+n:lua("ui.show('laptop/t1')")
+n:settle(300)
+n:has("card", "laptop", "the laptop's card")
+n:lacks("card", "CPU", "has no CPU")
+n:lacks("card", "Memory", "no memory")
+n:lacks("card", "Disk", "and no disk")
+n:stop()
+
 -- A new thread on the right machine
 n = t.start(200, 60, start)
 n:lua("api.set_connection('online', nil, 'laptop')")

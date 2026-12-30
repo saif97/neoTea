@@ -69,6 +69,8 @@ Threads of a machine that is not online are dimmed and show no state, since what
 
 `gn` asks for a project when there are several. Each is labelled with its machine. When one machine is shown, only its projects are offered. Machines that are not online are left out.
 
+The info card shows CPU, memory and disk of this computer. It leaves them out for a thread on another machine.
+
 With one machine, none of this shows.
 
 ## Commands
