@@ -216,6 +216,15 @@ function M.watch(id)
   emit("threads")
 end
 
+-- A machine that asked for a pairing may have got one since, from another Neovim. Try it again if a token is saved.
+function M.refresh()
+  configure()
+  if not started then return end
+  for _, env in ipairs(environments) do
+    if env.status == "unpaired" and connection.paired(env) then env.link.start() end
+  end
+end
+
 function M.pair(environment_id, link, cb)
   configure()
   local env = route(environment_id .. "/pair")

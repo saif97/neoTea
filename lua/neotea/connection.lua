@@ -294,6 +294,9 @@ function M.new(env, status, ready)
   }
 end
 
+-- Whether a pairing is saved for this machine, as one made in another Neovim would be.
+function M.paired(env) return load(env) ~= nil end
+
 -- Trade a one-time link from `t3 pair` for a token of our own. `cb(err)`.
 function M.pair(env, link, cb)
   if not env.url then return cb("This machine needs no pairing") end

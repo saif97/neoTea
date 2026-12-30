@@ -118,7 +118,8 @@ local function autocmds(S)
     return function() vim.schedule(function() if screen.on_screen(S) then callback() end end) end
   end
   on({ "VimResized", "WinResized" }, later(function() screen.relayout(S) end))
-  on("TabEnter", later(function() open_first() screen.relayout(S) end))
+  -- Entering the tab is also how opening it again arrives. Another Neovim may have paired a machine meanwhile.
+  on("TabEnter", later(function() server.refresh() open_first() screen.relayout(S) end))
   on("WinScrolled", function() if screen.on_screen(S) then requests.look(S) end end)
   on("ColorScheme", function() highlights.apply(S.config.highlights) end)
   on({ "TextChanged", "TextChangedI" }, function(e) if e.buf == S.buf.input then screen.draw(S, "composer") end end)

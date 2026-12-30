@@ -131,6 +131,17 @@ n:lacks("sidebar", "not paired", "not even as a word")
 t.check(not winbar(n):find("laptop offline", 1, true), "nor in the title row")
 n:stop()
 
+-- Entering the tab asks the api to look for pairings made elsewhere
+n = t.start(160, 60, start)
+n:open("t1")
+local before = #n:calls("refresh")
+n:lua("vim.cmd('tabprevious')")
+n:settle(100)
+n:lua("vim.cmd('tabnext')")
+n:settle(100)
+t.check(#n:calls("refresh") > before, "the tab was entered again")
+n:stop()
+
 -- A machine goes offline while its thread is open and a draft is typed
 n = t.start(200, 60, start)
 n:lua("api.set_connection('online', nil, 'laptop')")

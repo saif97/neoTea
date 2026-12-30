@@ -81,6 +81,7 @@ api.shutdown()                   -- close sockets, timers and jobs
 api.started()                    -- whether start() ran and shutdown() has not
 api.environments()               -- Environment[] in the order of setup()
 api.pair(environment_id, link, cb)  -- trade a link from `t3 pair` for a token, then connect
+api.refresh()                    -- try unpaired machines again if a token was saved since, say by another Neovim; no timers
 api.threads()                    -- Thread[] of all environments, newest activity first; no subagent, archived or deleted threads
 api.projects()                   -- { id, title, root, environment, host }[] of all environments, by title
 api.thread(id)                   -- Thread or nil
@@ -160,7 +161,7 @@ A finished run shows like the web UI: user message, one folded `work` entry, fin
 - Live updates come from `subscribeShell` and `subscribeThread`. Reconnect with backoff and resync from a snapshot.
 - **Address.** There is no TLS, so plain HTTP goes only to loopback and to Tailscale addresses (100.64.0.0/10, fd7a:115c:a1e0::/48). On every connect the name is resolved, that address is checked, and the socket opens to it. Anything else is refused before a socket exists. A name with several addresses gets about 4 seconds for each, until one answers as T3. Others use 100.64.0.0/10 too, so on every connection that isn't loopback our own end must have a Tailscale address before anything is sent. So machines behind a Tailscale subnet router are not supported. Proxy variables are ignored.
 - **Identity.** The first request is `/.well-known/t3/environment`, without credentials. The token is sent only if the environment id is the one it was issued for. If not, that environment stops and says so. On this machine the expected id is the one in `~/.t3/userdata/environment-id`.
-- **Tokens.** Scopes `orchestration:read` and `orchestration:operate`, and nothing else unless a listed feature fails without it. One file per environment in `stdpath("state")/neotea/`, mode 0600, with the environment id. Never put a token or pairing link in argv, a log, a message, an error or the command history.
+- **Tokens.** Scopes `orchestration:read` and `orchestration:operate`, and nothing else unless a listed feature fails without it. One file per environment in `stdpath("state")/neotea/`, named by the machine's name and not its address, mode 0600, with the environment id. The ids of threads and projects come from the name and the address: a name pointed at another address is another machine. Never put a token or pairing link in argv, a log, a message, an error or the command history.
 - **Shared computers** are not covered: while T3 is stopped, another local user could take its port, repeat its public environment id and receive the token.
 - **This machine** gets a 30-day token from `t3 auth session issue`, and a new one on 401.
 - **Other machines** are paired: the code in the link is traded at `/oauth/token` for a bearer token. Only the code is used; the address comes from `setup()`. T3 fixes such a token at 30 days and renews only DPoP-bound sessions, so pair again after that. On 401 the token is deleted and the environment asks for a new pairing.
