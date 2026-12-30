@@ -271,6 +271,8 @@ assert(not created[1], created[1])
 local launch = last(a, "orchestration.launchThread")
 equal({ launch.initialMessage.text, #launch.initialMessage.attachments, launch.initialMessage.attachments[1].name }, { "start", 1, "first.txt" },
   "the first message")
+assert(launch.threadId and launch.threadId:match("^%x+%-%x+%-4%x+%-[89ab]%x+%-%x+$") and #launch.threadId == 36,
+  "T3 claims uploads for a thread id the client chose")
 -- Not another machine's project
 local _, stray = attach(projects.a, file("stray.txt", "for a"))
 final(stray)

@@ -698,6 +698,13 @@ function M.choose(id, what, value, cb)
   end)
 end
 
+-- T3 wants the new thread's id from us when its first message has uploads, since it claims them for that thread.
+local function uuid()
+  local b = { vim.uv.random(16):byte(1, 16) }
+  b[7], b[9] = b[7] % 16 + 64, b[9] % 64 + 128
+  return (("%02x"):rep(16):format(unpack(b)):gsub("^(........)(....)(....)(....)", "%1-%2-%3-%4-"))
+end
+
 local function launch(env, project_id, opts, items, cb)
   local session = env.session
   session.rpc("server.getConfig", vim.empty_dict(), function(err, server)
@@ -717,6 +724,7 @@ local function launch(env, project_id, opts, items, cb)
     if not model then return cb("No default model available in T3") end
     session.rpc("orchestration.launchThread", {
       commandId = random_id(), projectId = project_id, modelSelection = model, runtimeMode = runtime,
+      threadId = #items > 0 and uuid() or nil,
       interactionMode = "default",
       workspaceStrategy = mode == "worktree" and { type = "worktree", baseRef = "HEAD" } or { type = "root" },
       generateTitle = true,
