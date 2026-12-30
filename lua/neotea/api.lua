@@ -326,17 +326,30 @@ local function target(id)
   return env, row, project_id
 end
 
+local function completion_target(id)
+  local env, row, project_id = target(id)
+  if not env then return nil, nil, nil, project_id end
+  local project = env.store.projects[project_id]
+  local cwd = (row and row.worktreePath) or (project and project.workspaceRoot)
+  local instance = row and (row.providerInstanceId or row.modelSelection.instanceId)
+  return env, cwd, instance, project_id
+end
+
 -- The paths and provider catalog belong to this thread's machine, even for a local Neovim.
 function M.complete(id, choice, prefix, query, cb)
-  local env, row, project_id = target(id)
+  local env, cwd, provider, project_id = completion_target(id)
   if not env then return cb(project_id) end
-  local session, project = env.session, env.store.projects[project_id]
-  local cwd = (row and row.worktreePath) or (project and project.workspaceRoot)
   if not cwd then return cb("No project folder") end
+  local session = env.session
+  local function stale()
+    local current, path, instance = completion_target(id)
+    return current ~= env or session ~= env.session or path ~= cwd or instance ~= provider
+  end
   if prefix == "@" then
     return session.rpc("projects.searchEntries", { cwd = cwd, query = query, limit = 80, kind = "file" }, function(err, result)
+      if stale() then return cb("Workspace changed") end
       if err and env.url and err:find("filesystem:read", 1, true) then
-        return cb("Pair again for file search with :NeoteaPair " .. env.name)
+        return cb("Pair again for file search with :NeoteaPair " .. env.name, nil, true)
       end
       if err then return cb(err) end
       local out = {}
@@ -349,9 +362,10 @@ function M.complete(id, choice, prefix, query, cb)
     end)
   end
   local function catalog(instance)
-    if not instance or session ~= env.session then return cb("Provider unavailable") end
+    if not instance or stale() then return cb("Provider unavailable") end
     session.rpc("server.refreshProviders", { instanceId = instance, cwd = cwd, workspaceSnapshotsOnDemand = true },
       function(err, result)
+        if stale() then return cb("Workspace changed") end
         if err then return cb(err) end
         local out = {}
         for _, provider in ipairs(result.providers or {}) do
@@ -361,8 +375,8 @@ function M.complete(id, choice, prefix, query, cb)
               if snapshot.cwd == cwd then source = snapshot break end
             end
             local skills = prefix == "$"
-            local items = skills and source.skills or source.slashCommands
-            for _, item in ipairs(items or {}) do
+            local key = skills and "skills" or "slashCommands"
+            for _, item in ipairs(source[key] or provider[key] or {}) do
               local name = clean(item.name)
               if name ~= "" and not name:find("%s") and vim.startswith(name:lower(), query:lower())
                 and (not skills or (item.enabled and item.userInvocable ~= false)) then
@@ -374,11 +388,12 @@ function M.complete(id, choice, prefix, query, cb)
         cb(nil, out)
       end)
   end
-  if row then return catalog(row.modelSelection.instanceId) end
+  if provider then return catalog(provider) end
   session.rpc("server.getConfig", vim.empty_dict(), function(err, server)
     if err then return cb(err) end
-    local scope = models.scope(server, project_id, project)
-    local model = models.start(scope, models.default_model(scope), nil, { model = choice.model })
+    local scope = models.scope(server, project_id, env.store.projects[project_id])
+    local model, _, why = models.start(scope, models.default_model(scope), nil, { model = choice.model })
+    if why then return cb(why) end
     catalog(model and model.instanceId)
   end)
 end

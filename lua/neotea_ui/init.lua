@@ -123,11 +123,14 @@ local function autocmds(S)
   on("WinScrolled", function() if screen.on_screen(S) then requests.look(S) end end)
   on("ColorScheme", function() highlights.apply(S.config.highlights) end)
   on({ "TextChanged", "TextChangedI" }, function(e) if e.buf == S.buf.input then screen.draw(S, "composer") end end)
-  on("CompleteDone", function(e)
-    if e.buf == S.buf.input then S.completed = api.nvim_buf_get_changedtick(e.buf) end
+  on({ "CompleteDone", "InsertLeave", "BufLeave" }, function(e)
+    if e.buf == S.buf.input then
+      S.completion_request = nil
+      vim.b[e.buf].neotea_completion_tick = api.nvim_buf_get_changedtick(e.buf)
+    end
   end)
   on({ "TextChangedI", "TextChangedP" }, function(e)
-    if e.buf == S.buf.input and api.nvim_buf_get_changedtick(e.buf) ~= S.completed
+    if e.buf == S.buf.input and api.nvim_buf_get_changedtick(e.buf) ~= vim.b[e.buf].neotea_completion_tick
       and fn.complete_info({ "selected" }).selected == -1 then
       require("neotea_ui.completion").request(M, false)
     end

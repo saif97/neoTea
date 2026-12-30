@@ -14,19 +14,22 @@ function M.request(ui, manual)
   local t = screen.thread(S)
   if not t or screen.down(t) then return end
   local tick = api.nvim_buf_get_changedtick(buf)
-  S.completion_request = (S.completion_request or 0) + 1
-  local request = S.completion_request
+  -- Opening the menu fires TextChangedP again for the same edit.
+  vim.b[buf].neotea_completion_tick = tick
+  local request, choice = {}, drafts.ids(t.id)
+  S.completion_request = request
   local function current()
     return ui.state == S and S.completion_request == request and S.id == t.id and S.buf.input == buf and api.nvim_get_current_win() == S.win.input
       and api.nvim_get_current_buf() == buf and fn.mode() == "i" and api.nvim_buf_get_changedtick(buf) == tick
-      and vim.deep_equal(api.nvim_win_get_cursor(0), pos)
+      and vim.deep_equal(api.nvim_win_get_cursor(0), pos) and drafts.ids(t.id).model == choice.model
   end
   vim.defer_fn(function()
     if not current() then return end
-    server.complete(t.new and t.project_id or t.id, drafts.ids(t.id), prefix, query, function(err, items)
+    server.complete(t.new and t.project_id or t.id, choice, prefix, query, function(err, items, pair)
       if not current() then return end
       if err or #items == 0 then
-        if manual then layout.hint(err or "No matches") end
+        if fn.pumvisible() == 1 then fn.complete(start, {}) end
+        if manual or pair then layout.hint(err or "No matches") end
         return
       end
       fn.complete(start, items)
