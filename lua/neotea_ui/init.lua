@@ -194,6 +194,8 @@ local function start(S)
   S.timer:start(1000, 1000, vim.schedule_wrap(function()
     if not screen.on_screen(S) then return end
     ticks = ticks + 1
+    -- A float can come and go without a redraw, scroll or key press.
+    requests.look(S)
     if ticks % 5 == 1 then
       S.stats = stats.read(home)
       screen.draw(S, "card")

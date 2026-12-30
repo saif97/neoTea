@@ -27,6 +27,23 @@ n:keys("a")
 t.equal(#n:calls("respond"), 1, "a float outside the card does not block approval")
 n:stop()
 
+-- A float that comes and goes between key presses still resets what was read.
+n = t.start(120, 32)
+n:open("t3")
+n:lua([[
+  local S = ui.state
+  local line = vim.fn.search("go test")
+  local pos = vim.fn.screenpos(S.win.conversation, line, S.pad + 5)
+  cover = vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), false, {
+    relative = "editor", row = pos.row - 1, col = pos.col - 1, height = 1, width = 18, focusable = false,
+  })
+]])
+n:settle(1300)
+n:lua("vim.api.nvim_win_close(cover, true)")
+n:keys("a")
+t.equal(n:calls("respond"), {}, "a float shown between presses is noticed by the timer")
+n:stop()
+
 n = t.start(80, 20)
 n:open("t3")
 n:lua([[
