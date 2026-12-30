@@ -29,6 +29,20 @@ local function checkpoint(v, record)
   end
 end
 
+-- Forks can reuse local item and run IDs. Keep the source for detail requests
+-- and scope inherited IDs so a local edit or rollback cannot replace them.
+local function projected_item(row)
+  local item = type(row) == "table" and row.item
+  if type(item) ~= "table" or type(item.id) ~= "string" then return end
+  if row.visibility ~= "inherited" or type(row.sourceThreadId) ~= "string" then return item end
+  local prefix = "inherited:" .. row.sourceThreadId .. ":"
+  local source = type(row.sourceItemId) == "string" and row.sourceItemId or item.id
+  return vim.tbl_extend("force", item, {
+    id = prefix .. source, sourceItemId = source, threadId = row.sourceThreadId,
+    runId = type(item.runId) == "string" and prefix .. item.runId or nil,
+  })
+end
+
 function M.snapshot(v, data)
   local p = data.projection
   assert(type(p.visibleTurnItems) == "table")
@@ -44,8 +58,8 @@ function M.snapshot(v, data)
   for _, r in ipairs(p.providerTurns) do pcall(usage, v, r) end
   for _, r in ipairs(p.checkpoints or {}) do pcall(checkpoint, v, r) end
   for _, projected in ipairs(p.visibleTurnItems) do
-    local item = type(projected) == "table" and projected.item
-    if type(item) == "table" and type(item.id) == "string" then
+    local item = projected_item(projected)
+    if item then
       if item.threadId == v.id and type(item.ordinal) == "number" then v.ordinal = math.max(v.ordinal, item.ordinal) end
       table.insert(v.items, item)
       v.index[item.id] = #v.items
@@ -60,13 +74,26 @@ function M.update(v, msg)
   local t, r = msg.event.type, msg.event.payload
   if t == "turn-item.updated" and r.id then
     local i = v.index[r.id]
+    local ordinal, known = r.ordinal, i ~= nil
+    if i and type(ordinal) == "number" and ordinal ~= v.items[i].ordinal then
+      table.remove(v.items, i)
+      for j = i, #v.items do v.index[v.items[j].id] = j end
+      i = nil
+    end
     if not i then
       i = #v.items + 1
-      if type(r.ordinal) == "number" then
-        if r.ordinal <= v.ordinal and not entries.active[(v.runs[r.runId] or {}).status] then return end
+      if type(ordinal) == "number" then
+        if not known and ordinal <= v.ordinal and not entries.active[(v.runs[r.runId] or {}).status] then
+          local loaded = false
+          for _, item in ipairs(v.items) do
+            if r.runId and item.runId == r.runId then loaded = true; break end
+          end
+          if not loaded then return end
+        end
         while i > 1 do
           local prev = v.items[i - 1]
-          if prev.threadId ~= v.id or (prev.ordinal or 0) <= r.ordinal then break end
+          local n = prev.ordinal or 0
+          if prev.threadId ~= v.id or n < ordinal or (n == ordinal and prev.id < r.id) then break end
           v.index[prev.id], i = i, i - 1
         end
       end
@@ -86,8 +113,8 @@ function M.history(v, data)
   assert(type(data.items) == "table")
   local items, seen = {}, {}
   for _, projected in ipairs(data.items) do
-    local item = type(projected) == "table" and projected.item
-    if type(item) == "table" and type(item.id) == "string" and not seen[item.id] then
+    local item = projected_item(projected)
+    if item and not seen[item.id] then
       table.insert(items, v.items[v.index[item.id]] or item)
       seen[item.id] = true
     end

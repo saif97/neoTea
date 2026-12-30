@@ -227,7 +227,9 @@ end
 function M.step_detail(id, step_id, cb)
   if not session then return cb("T3 is offline") end
   local item = current and current.id == id and current.index and current.items[current.index[step_id]]
-  session.rpc("orchestration.getTurnItem", { threadId = item and item.threadId or id, itemId = step_id }, function(err, data)
+  session.rpc("orchestration.getTurnItem", {
+    threadId = item and item.threadId or id, itemId = item and item.sourceItemId or step_id,
+  }, function(err, data)
     if err then return cb(err) end
     local ok, step = pcall(entries.step, data.item)
     if not ok then return cb("Step detail unavailable") end
