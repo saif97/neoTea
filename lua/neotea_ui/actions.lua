@@ -513,6 +513,8 @@ function A.send(ui, queued)
   -- This thread opened by itself a moment ago, so the key was pressed before it showed.
   if requests.too_soon(S.auto_at) then return end
   if requests.busy("send:" .. id) then return notify("Still sending the last message.", vim.log.levels.INFO) end
+  -- A file still being taken would be left out of the message, and then dropped from the draft.
+  if requests.busy("attach:" .. id) then return notify("Still attaching a file.", vim.log.levels.INFO) end
   api.nvim_buf_set_lines(buf, 0, -1, false, { "" })
   S.follow = true
   local function done(err, created)
