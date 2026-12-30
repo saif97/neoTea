@@ -77,6 +77,12 @@ The info card shows CPU, memory and disk of the machine the thread runs on.
 
 With one machine, none of this shows. With several, the layout is the same.
 
+## One project
+
+Press `<localleader>P` to show one project or all. Its name stands beside `neotea` at the top of the list. `<localleader>/` then finds only its threads, and `<localleader>n` starts one in it without asking. The choice stays until you close neotea.
+
+With several machines, a project belongs to one of them. When one machine is shown, only its projects are offered. Showing another machine shows all projects again.
+
 ## Commands
 
 | Command | What it does |
@@ -85,7 +91,7 @@ With one machine, none of this shows. With several, the layout is the same.
 | `:NeoteaSend` | Put the selected lines in the message box |
 | `:NeoteaAttach [path]` | Attach a file to the message. Without a path, the file of the current buffer |
 | `:NeoteaDiff` | Open the thread's changes in a diff buffer |
-| `:NeoteaFind` | Find a thread in all machines, opening neotea first |
+| `:NeoteaFind` | Find a thread in all machines or in the project shown, opening neotea first |
 | `:NeoteaPair` | Pair with another machine from `setup()` |
 
 ## Keys
@@ -122,8 +128,9 @@ The name in the last column is what you use to change a key. A name with a dot i
 | `]t`, `[t` | Next or previous thread | `thread.next`, `thread.previous` |
 | `j`, `k` | Move in the thread list | `down`, `up` |
 | `<localleader>n` | New thread | `chat.new` |
-| `<localleader>/` | Find a thread in your own picker: all machines, settled ones last | `find` |
+| `<localleader>/` | Find a thread in your own picker: all machines or the project shown, settled ones last | `find` |
 | `<localleader>M` | Show the threads of one machine, or of all | `machine` |
+| `<localleader>P` | Show the threads of one project, or of all | `project` |
 | `<localleader>m` | Choose the model | `modelPicker.toggle` |
 | `<localleader>e` | Choose the effort | `composer.effort` |
 | `<localleader>p` | Choose the permission mode | `composer.mode` |
@@ -278,10 +285,11 @@ action  = { "open", thread_id }  -- a name from actions.lua with its arguments, 
 
 | Field | What it is |
 |---|---|
-| `thread`, `threads` | Data from the API in [SPEC.md](SPEC.md). `threads` are the ones in the list: all, or one machine's |
+| `thread`, `threads` | Data from the API in [SPEC.md](SPEC.md). `threads` are the ones in the list: all, or those of one machine or project |
 | `sections` | The same threads in three lists: `active`, `working` and `settled` |
 | `show_working`, `show_settled` | Whether each fold is open |
 | `machines`, `machine`, `several` | The API's machines. A `status` other than `online` is `connecting`, `offline` or `unpaired`. The one shown in the list, or nil for all. Whether there are several |
+| `project` | The project shown in the list, or nil for all |
 | `live(thread)` | False for a thread on a machine that is not online, when there are several. What you know of it is old |
 | `down(thread)` | The machine that is not online in that case, or nil |
 | `connection` | The open thread's environment, or the best connected one |

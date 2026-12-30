@@ -108,9 +108,24 @@ function M.only(S)
   end
 end
 
+-- The project the list is limited to, or nil for all of them.
+function M.project(S)
+  if not S.project then return end
+  for _, p in ipairs(server.projects()) do
+    if p.id == S.project then return p end
+  end
+end
+
+-- The threads of the project shown, or all of them, whatever machine is shown.
+function M.project_threads(S)
+  local all, project = server.threads(), M.project(S)
+  if not project then return all end
+  return vim.tbl_filter(function(t) return t.project_id == project.id end, all)
+end
+
 -- The threads in the list.
 function M.threads(S)
-  local all, only = server.threads(), M.only(S)
+  local all, only = M.project_threads(S), M.only(S)
   if not only then return all end
   return vim.tbl_filter(function(t) return t.environment == only.id end, all)
 end
@@ -146,7 +161,7 @@ local function context(S, name, extra)
   local known = thread and details.of(S, thread) or {}
   return vim.tbl_extend("force", {
     thread = thread, threads = threads, sections = M.sections(threads), connection = connection(thread),
-    machines = machines, several = #machines > 1, machine = M.only(S),
+    machines = machines, several = #machines > 1, machine = M.only(S), project = M.project(S),
     -- Whether what we know of a thread is current. With one machine it always is, as far as the screen can tell.
     live = function(t) return not (#machines > 1 and t and down[t.environment]) end,
     -- The machine that makes it stale, or nil.

@@ -48,16 +48,19 @@ local function header(ctx, action, title, count, open)
   return line(ctx, action, { action }, { { title, "NeoteaMuted" } }, { { count .. (open and "  ⌄" or "  ›"), "NeoteaMuted" } })
 end
 
--- The name, and with several machines the one shown, if not all. A click opens the picker, which says how each one is.
+-- The name, then the machine and the project shown, if not all. A click on the project opens its picker. With several
+-- machines, a click elsewhere opens theirs, which says how each one is.
 local function title(ctx)
+  local project = ctx.project and { " · " .. draw.line(ctx.project.title), "NeoteaMuted", act = { "project" } }
   if not ctx.several then
     local status = ctx.connection.status
-    return draw.spread(ctx.width, { { "  neo", "NeoteaBold" }, { "tea", "NeoteaMuted" } }, {
+    return draw.spread(ctx.width, { { "  neo", "NeoteaBold" }, { "tea", "NeoteaMuted" }, project }, {
       status ~= "online" and { status .. "  ", status == "connecting" and "NeoteaDim" or "NeoteaAmber" } or { "" },
     })
   end
   local name = { { "neo", "NeoteaBold" }, { "tea", "NeoteaMuted" } }
   if ctx.machine then name[3] = { " · " .. draw.line(ctx.machine.name), "NeoteaMuted" } end
+  name[#name + 1] = project
   return line(ctx, "machine", { "machine" }, name)
 end
 
