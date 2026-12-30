@@ -12,7 +12,7 @@ function M.get(id) return threads[id] end
 function M.list()
   local list = vim.tbl_values(threads)
   table.sort(list, function(a, b)
-    if a.activity_at == b.activity_at then return a.id < b.id end
+    if a.activity_at == b.activity_at then return a.id > b.id end
     return a.activity_at > b.activity_at
   end)
   return list
@@ -53,6 +53,14 @@ local function needs(r)
   end
 end
 
+local function waiting(r)
+  for _, task in ipairs(type(r.pendingBackgroundTasks) == "table" and r.pendingBackgroundTasks or {}) do
+    if type(task) == "table" and (task.awaited or task.kind == "subagent" or task.kind == "background_task") then
+      return true
+    end
+  end
+end
+
 local function thread_status(r)
   if needs(r) then return "needs" end
   if live(r) then return "working" end
@@ -62,11 +70,24 @@ local function thread_status(r)
   if visited[r.id] and (not seen or visited[r.id] > seen) then seen = visited[r.id] end
   if r.status == "failed" then
     local failed = completed or r.latestRunStartedAt or r.latestRunRequestedAt
-    if not seen or not failed or failed > seen then return "failed" end
-  elseif r.status == "completed" and completed and seen and completed > seen then
+    if r.lastErrorClass == "usage_limit" or not seen or not failed or failed > seen then return "failed" end
+  end
+  if r.latestRunPermissionDenied and (not seen or not completed or completed > seen) then return "needs" end
+  if waiting(r) then return "working" end
+  if r.status == "completed" and completed and seen and completed > seen then
     return "done"
   end
   return "idle"
+end
+
+-- A child question wakes its coordinator in a later update. Give that run
+-- a chance to answer unless the user stopped it or the question is user-only.
+local function coordinator_pending(parent, request)
+  local asked = request.createdAt
+  if type(asked) ~= "string" then return false end
+  if type(parent.latestRunRequestedAt) == "string" and parent.latestRunRequestedAt >= asked then return false end
+  return not ((parent.status == "interrupted" or parent.status == "cancelled")
+    and type(parent.latestRunCompletedAt) == "string" and parent.latestRunCompletedAt >= asked)
 end
 
 -- Keep child rows for request propagation, even though the list hides them.
@@ -75,12 +96,14 @@ local function statuses()
   for id, r in pairs(rows) do
     local lineage = r.lineage or {}
     local request = not threads[id] and needs(r)
+    local background = request and request.kind ~= "user_input" and (tonumber(r.runningSubagentCount) or 0) > 0
     if request and (lineage.sideChat or (lineage.relationshipToParent == "subagent" and
-      (live(r) or request.userOnly or request.blocking == false))) then
+      (live(r) or request.userOnly or background))) then
       local parent, seen = rows[lineage.parentThreadId], {}
       while parent and not seen[parent.id] do
         seen[parent.id] = true
-        if request.kind == "user_input" and not request.userOnly and not lineage.sideChat and live(parent) then break end
+        if request.kind == "user_input" and not request.userOnly and not lineage.sideChat
+          and (live(parent) or (parent.id == lineage.parentThreadId and coordinator_pending(parent, request))) then break end
         if threads[parent.id] then threads[parent.id].status = "needs"; break end
         parent = rows[(parent.lineage or {}).parentThreadId]
       end
