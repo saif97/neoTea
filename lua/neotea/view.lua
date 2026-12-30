@@ -3,22 +3,33 @@ local M = {}
 
 -- T3 keeps queued messages outside the visible transcript until their turn starts.
 local function queue(v)
-  local out = {}
+  local out, active, held = {}, nil, false
   for _, r in pairs(v.runs) do
     if r.status == "queued" then
+      held = held or r.queueHeld == true
       local m = (v.messages or {})[r.userMessageId]
       if m and not m.notification and not m.delegatedCompletion and not m.workflowScript then
-        out[#out + 1] = { id = r.id, text = entries.clean(m.text), held = r.queueHeld or false,
-          position = r.queuePosition or r.ordinal, editable = not m.context and not m.textOmitted }
+        local text = entries.clean(m.text)
+        out[#out + 1] = {
+          id = r.id, message = m.id, updated = m.updatedAt, text = text, held = r.queueHeld or false,
+          position = r.queuePosition or r.ordinal, ordinal = r.ordinal,
+          editable = not m.context and not m.textOmitted and text == m.text,
+          own_turn = r.freshContext or r.outputSchema ~= nil,
+        }
       end
+    elseif entries.active[r.status] and (not active or (r.ordinal or 0) > (active.ordinal or 0)) then
+      active = r
     end
   end
-  table.sort(out, function(a, b) return a.position < b.position end)
-  return out
+  table.sort(out, function(a, b)
+    if a.position == b.position then return a.ordinal < b.ordinal end
+    return a.position < b.position
+  end)
+  return out, active and active.id, active and active.status, held
 end
 
 function M.build(v, thread)
-  thread.queue = queue(v)
+  thread.queue, thread.active_run, thread.active_status, thread.queue_held = queue(v)
   local provider = ({ codex = "Codex", claude = "Claude", cursor = "Cursor" })[thread.provider]
   thread.entries = entries.build(v.items, v.runs, v.requests, provider, v.attempts)
   thread.loaded, thread.has_earlier = true, v.cursor ~= nil
@@ -66,7 +77,7 @@ function M.snapshot(v, data)
   v.attempts, v.cards, v.messages = {}, {}, {}
   v.cursor = data.hasMoreHistory and data.historyCursor or nil
   for _, m in ipairs(p.messages or {}) do
-    if m.role == "user" and m.id then v.messages[m.id] = m end
+    if type(m) == "table" and m.role == "user" and m.id then v.messages[m.id] = m end
   end
   for _, r in ipairs(p.runs) do if type(r) == "table" and r.id then v.runs[r.id] = r end end
   for _, r in ipairs(p.attempts or {}) do if type(r) == "table" and r.rootNodeId then v.attempts[r.rootNodeId] = r end end

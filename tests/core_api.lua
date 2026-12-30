@@ -158,6 +158,47 @@ end
 update("run.updated", { id = "q1", status = "cancelled" })
 assert(#t().queue == 0)
 
+-- Bounded snapshots retain queued messages even outside the visible timeline.
+local function snapshot(projection)
+  sub["orchestration.subscribeThread"](nil, vim.tbl_extend("force", data, { kind = "snapshot", projection = projection }))
+end
+local pending = vim.tbl_extend("force", data.projection, {
+  runs = {
+    { id = "active", status = "running", ordinal = 1 },
+    { id = "later", status = "queued", userMessageId = "b", ordinal = 3, queuePosition = 2 },
+    { id = "first", status = "queued", userMessageId = "a", ordinal = 2, queueHeld = true },
+    { id = "auto", status = "queued", userMessageId = "c", ordinal = 4 },
+  },
+  messages = {
+    { id = "a", role = "user", text = "one", context = { guest = {} } },
+    { id = "b", role = "user", text = "two" },
+    { id = "c", role = "user", text = "notice", notification = {} },
+  },
+})
+snapshot(pending)
+assert(#t().queue == 2 and t().queue[1].id == "first" and t().queue_held)
+assert(not t().queue[1].editable and t().queue[2].editable and t().active_run == "active")
+change(row("t", { activeRunId = "stale" }))
+assert(t().active_run == "active" and t().queue_held and #t().queue == 2)
+update("message.updated", { id = "b", role = "user", text = "edited" })
+assert(t().queue[2].text == "edited")
+update("run.updated", { id = "active", status = "completed", ordinal = 1 })
+assert(not t().active_run and t().queue_held)
+snapshot(data.projection)
+assert(#t().queue == 0 and not t().queue_held)
+update("run.created", pending.runs[2])
+assert(#t().queue == 0, "snapshot discards stale message records")
+update("message.updated", pending.messages[2])
+assert(t().queue[1].text == "two")
+local stale = sub["orchestration.subscribeThread"]
+stale("Stream ended")
+assert(not t().queue, "cannot modify a disconnected queue")
+api.watch(id("t"))
+snapshot(pending)
+stale("Late error")
+assert(#t().queue == 2, "old stream errors cannot clear a replacement queue")
+snapshot(data.projection)
+
 project.workspaceRoot = "/project"
 change(row("t", { worktreePath = "/checkout" }))
 responses["projects.searchEntries"] = { entries = { { path = "a b.lua" }, { path = "bad\npath" } } }

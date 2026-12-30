@@ -5,6 +5,7 @@ n:lua([[
   api.thread("t1").active_run = "running"
   vim.ui.select = function(items, opts, cb)
     if opts.prompt == "Queued messages" then return cb(items[1]) end
+    CHOICES = items
     if HOLD then HELD = cb else cb(PICK) end
   end
 ]])
@@ -27,6 +28,37 @@ n:keys("gq")
 n:settle()
 t.equal(n:calls("queued")[2], { "t1", "queued1", "steer", "running" }, "promote to the intended turn")
 n:lacks("composer", "1 queued")
+n:lua([[
+  T = api.thread("t1")
+  T.queue = { { id = "second", text = "original", editable = true } }
+  PICK = "Edit"
+]])
+n:keys("gq", "A", " local")
+n:lua("T.queue[1].text = 'changed elsewhere'")
+n:keys("<C-s>")
+t.equal(#n:calls("queued"), 2, "a concurrent edit prevents overwriting the message")
+t.equal(n:lua("return vim.api.nvim_get_current_line()"), "original local", "keep local text on conflict")
+n:keys("<Esc>", "q")
+n:lua("api.fail.queued = 'edit refused'")
+n:keys("gq", "A", " retry", "<C-s>")
+n:settle()
+t.equal(n:lua("return vim.api.nvim_get_current_line()"), "changed elsewhere retry", "failed edit stays open")
+t.check(n:lua("return ERRORS[#ERRORS]:find('edit refused') ~= nil"), "show edit failure")
+n:lua("api.fail.queued = nil api.slow.queued = 200")
+n:keys("<C-s>", " more", "<C-s>")
+n:settle(240)
+t.equal(#n:calls("queued"), 4, "only one save in flight")
+t.equal(n:lua("return vim.api.nvim_get_current_line()"), "changed elsewhere retry more", "late save keeps newer edits")
+n:keys("<Esc>", "q")
+n:lua("HOLD = true")
+n:keys("gq")
+n:lua("T.active_run = nil HELD('Steer now')")
+t.equal(#n:calls("queued"), 4, "a finished target cannot receive a steer")
+n:lua("T.queue_held = true T.queue[1].held = true")
+n:keys("gq")
+t.equal(n:lua("return CHOICES"), { "Edit", "Start now and resume queue", "Remove" }, "warn that start releases the queue")
+n:lua("HELD(CHOICES[2])")
+t.equal(n:calls("queued")[5], { "t1", "second", "start" }, "start the selected paused message")
 n:stop()
 n = t.start()
 n:open("t1")
