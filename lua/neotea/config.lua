@@ -18,6 +18,10 @@ end
 
 function M.setup(opts)
   opts = opts or {}
+  if opts.url or opts.token_cmd then
+    vim.notify("neotea: url and token_cmd are gone and do nothing. List your machines in environments, see the README",
+      vim.log.levels.WARN)
+  end
   M.environments = environments(opts.environments)
   M.ui = vim.tbl_extend("force", {
     highlights = {}, keys = {}, components = {}, sidebar_width = 46, text_width = 100,

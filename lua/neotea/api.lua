@@ -10,6 +10,7 @@ local listeners = { environments = {}, threads = {}, thread = {} }
 local environments, stores, source = {}, {}, nil
 -- `watched` is a public id. `current` is its view, with T3's own id and its environment.
 local watched, current
+local started = false
 
 function M.on(event, fn)
   listeners[event][fn] = true
@@ -147,8 +148,9 @@ local function connect(env)
     end
     emit("environments")
   end, function(session, snapshot)
-    env.session = session
-    env.store:shell(snapshot, watched_on(env))
+    -- Keep the open thread's entries, unless another server has taken this name: they are not from it.
+    env.store:shell(snapshot, env.server == session.server and watched_on(env) or nil)
+    env.session, env.server = session, session.server
     session.rpc("orchestration.subscribeShell", {
       afterSequence = snapshot.snapshotSequence, eventLogId = snapshot.eventLogId,
     }, function(err, item) shell_event(env, session, err, item) end, true)
@@ -157,15 +159,30 @@ local function connect(env)
   end)
 end
 
--- Take the list from setup(), again if setup() ran since.
+local function stop()
+  close_view()
+  for _, env in ipairs(environments) do
+    env.link.stop()
+    env.session, env.status, env.message = nil, "offline", nil
+  end
+end
+
+-- Take the list from setup(). If setup() ran again with another list while we are connected, connect to that one.
 local function configure()
   if source == config.environments then return end
-  M.shutdown()
-  source, environments, stores = config.environments, {}, {}
+  local same = vim.deep_equal(source, config.environments)
+  source = config.environments
+  if same then return end
+  stop()
+  environments, stores = {}, {}
   for i, e in ipairs(source) do
     local env = { id = e.id, name = e.name, url = e.url, status = "offline" }
     env.store, env.link = threads.new(env), connect(env)
     environments[i], stores[i] = env, env.store
+  end
+  if started then
+    M.start()
+    emit("threads")
   end
 end
 
@@ -177,17 +194,14 @@ function M.environments()
 end
 
 function M.start()
+  started = true
   configure()
   for _, env in ipairs(environments) do env.link.start() end
 end
 
 function M.shutdown()
-  close_view()
-  watched = nil
-  for _, env in ipairs(environments) do
-    env.link.stop()
-    env.session, env.status, env.message = nil, "offline", nil
-  end
+  stop()
+  started, watched = false, nil
   emit("environments")
 end
 
@@ -206,6 +220,8 @@ function M.pair(environment_id, link, cb)
   if not env then return cb("There is no such environment") end
   connection.pair(env, link, function(err)
     if err then return cb(err) end
+    -- setup() may have dropped it since.
+    if not vim.list_contains(environments, env) then return cb("This machine is no longer in setup()") end
     env.link.stop()
     env.session = nil
     if current and current.env == env then close_view(true) end
