@@ -68,6 +68,30 @@ vim.fn.inputsecret = inputsecret
 wait("paired", function() return far().status == "online" and #said > 0 end)
 assert(prompt:find("far away", 1, true) and said[1]:find("paired with far away", 1, true))
 
+-- A link typed as an argument leaves the command history at once.
+said = {}
+vim.api.nvim_feedkeys(vim.keycode(":echo 'kept'<CR>:NeoteaPair http://a:1/pair#token=CODE789<CR>:NeoteaPair t3code://pair?pairingUrl=x%23token%3DCODE789<CR>"), "tx", false)
+local history = vim.fn.execute("history all")
+assert(history:find("kept", 1, true) and not history:find("CODE", 1, true), history)
+assert(#said == 2 and said[1]:find("without the link", 1, true))
+
+-- An end date that no calendar has is dropped, from the server and from the file.
+for _, seconds in ipairs({ 1e300, -1e12 }) do
+  server.code, server.expires_in = "CODE999", seconds
+  assert(not pair(link("CODE999")) and not far().expires_at)
+  wait("online", function() return far().status == "online" end)
+end
+for _, value in ipairs({ "1e300", '"soon"', "-5", "[]" }) do
+  api.shutdown()
+  vim.fn.writefile({ ('{"environment":"id-far","token":"changed","expires_at":%s}'):format(value) }, file)
+  api.start()
+  wait("online", function() return far().status == "online" end)
+  assert(not far().expires_at, value)
+end
+server.code, server.expires_in = "CODE999", nil
+assert(not pair(link("CODE999")))
+wait("online", function() return far().status == "online" end)
+
 -- :checkhealth names each machine.
 package.loaded["neotea.health"] = nil
 local report = {}

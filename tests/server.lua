@@ -1,5 +1,5 @@
 -- A small T3 server on loopback with real sockets, in the test's own process. Two of them make two machines.
--- Fields to set: id, token, code (a pairing code), protocol, shell, bounded, status[path], body[path], silent.
+-- Fields to set: id, token, code (a pairing code), expires_in, protocol, shell, bounded, status[path], body[path], silent.
 -- It records `received` (every byte), `calls` (each RPC) and `connections`.
 local ws = require("neotea.ws")
 local uv = vim.uv
@@ -93,7 +93,7 @@ function M:request(sock, head, body)
     for name, value in body:gmatch("([^&=]+)=([^&]*)") do self.form[name] = vim.uri_decode(value) end
     if not self.code or self.form.subject_token ~= self.code then return reply(sock, 401, "{}") end
     self.code = nil
-    return reply(sock, 200, vim.json.encode({ access_token = self.token, token_type = "Bearer", expires_in = 2592000,
+    return reply(sock, 200, vim.json.encode({ access_token = self.token, token_type = "Bearer", expires_in = self.expires_in or 2592000,
       scope = self.scope or self.form.scope }))
   end
   if head:match("\r\nAuthorization: Bearer ([^\r]+)") ~= self.token then return reply(sock, 401, "{}") end

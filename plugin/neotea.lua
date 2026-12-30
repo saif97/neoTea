@@ -9,7 +9,14 @@ local function ready(fn)
 end
 command("Neotea", function() ready(function() require("neotea_ui").open() end) end, {})
 command("NeoteaDiff", function() ready(function() require("neotea_ui").diff() end) end, {})
-command("NeoteaPair", function(o) require("neotea_ui").pair(o.args) end, {
+command("NeoteaPair", function(o)
+  if o.args:find("token", 1, true) and o.args:find("[=%%]") then
+    -- The link is a secret, so take it out of the command history.
+    vim.fn.histdel("cmd", "\\V" .. vim.fn.escape(o.args, "\\"))
+    return vim.notify("neotea: run :NeoteaPair without the link, it will ask for it", vim.log.levels.WARN)
+  end
+  require("neotea_ui").pair(o.args)
+end, {
   nargs = "?",
   complete = function(typed)
     local names = {}
