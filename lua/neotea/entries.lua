@@ -48,7 +48,6 @@ local function invisible(n)
 end
 
 local function request_text(text, single_line)
-  if type(text) ~= "string" then return "" end
   local out, from, marks = {}, 1, 0
   local special = single_line and "[%z\1-\31\127-\255]" or "[%z\1-\9\11-\31\127-\255]"
   while true do
@@ -76,6 +75,21 @@ local function request_text(text, single_line)
   return table.concat(out)
 end
 
+-- Keep at most one rendering per field while its source item, question
+-- or option is alive. Check the input too, including for derived fields.
+local request_fields = setmetatable({}, { __mode = "k" })
+local function field(dest, source, key, raw, single_line)
+  if type(raw) ~= "string" then dest[key] = ""; return end
+  local cache = request_fields[source]
+  if not cache then cache = {}; request_fields[source] = cache end
+  local saved = cache[key]
+  if not saved or saved.raw ~= raw then
+    saved = { raw = raw, text = request_text(raw, single_line) }
+    cache[key] = saved
+  end
+  dest[key] = saved.text
+end
+
 local function answer_text(q, value)
   if value == nil then return end
   local values = type(value) == "table" and value or { value }
@@ -86,7 +100,7 @@ local function answer_text(q, value)
     for _, o in ipairs(q.options) do
       if o.value == v then label = o.label; break end
     end
-    table.insert(labels, request_text(label))
+    table.insert(labels, label)
   end
   return table.concat(labels, ", ")
 end
@@ -98,8 +112,9 @@ local function card(item, request, provider)
   local entry = { id = item.id, request_id = item.requestId, pending = pending }
   if item.type == "approval_request" then
     local title = (provider or "The agent") .. " wants to " .. (actions[item.requestKind] or "continue")
-    entry.kind, entry.title = "approval", request_text(item.title or title)
-    entry.detail = request_text(item.prompt)
+    entry.kind = "approval"
+    field(entry, item, "title", item.title or title)
+    field(entry, item, "detail", item.prompt)
     local notes = {}
     if item.appName then table.insert(notes, "App: " .. item.appName) end
     if item.reason then table.insert(notes, "Reason: " .. item.reason) end
@@ -109,7 +124,7 @@ local function card(item, request, provider)
     for _, option in ipairs(item.options or {}) do
       if option.warning then table.insert(notes, option.label .. ": " .. option.warning) end
     end
-    if #notes > 0 then entry.notes = request_text(table.concat(notes, "\n")) end
+    if #notes > 0 then field(entry, item, "notes", table.concat(notes, "\n")) end
     entry.command = item.requestKind == "command"
     if not pending then
       entry.outcome = outcomes[request and request.decision]
@@ -122,18 +137,22 @@ local function card(item, request, provider)
     end
     local answers = (item.questionAnswer or {}).answers or (request or {}).answers or {}
     for _, q in ipairs(item.questions) do
-      local options = {}
+      local question = {
+        id = q.id, options = {}, multiple = q.multiSelect == true, required = q.required,
+        custom = q.allowCustomAnswer ~= false, minimum = q.minSelections, maximum = q.maxSelections,
+      }
+      field(question, q, "text", q.question)
+      field(question, q, "header", q.header)
+      local answer = answer_text(q, answers[q.id])
+      if answer then field(question, q, "answer", answer) end
       for _, o in ipairs(q.options) do
-        table.insert(options, {
-          label = request_text(o.label, true), description = request_text(o.description, true), value = o.value or o.label,
-          display_value = o.value and o.value ~= o.label and request_text(o.value, true) or nil,
-        })
+        local option = { value = o.value or o.label }
+        field(option, o, "label", o.label, true)
+        field(option, o, "description", o.description, true)
+        if o.value and o.value ~= o.label then field(option, o, "display_value", o.value, true) end
+        table.insert(question.options, option)
       end
-      table.insert(entry.questions, {
-        id = q.id, text = request_text(q.question), header = request_text(q.header), options = options,
-        multiple = q.multiSelect == true, required = q.required, custom = q.allowCustomAnswer ~= false,
-        minimum = q.minSelections, maximum = q.maxSelections, answer = answer_text(q, answers[q.id]),
-      })
+      table.insert(entry.questions, question)
     end
   end
   return entry

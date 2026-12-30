@@ -48,3 +48,16 @@ for _, case in ipairs({
   local approval = entries.build({ item }, {}, { request = case[2] })[1]
   assert(approval.outcome == case[3], "historical approval " .. case[1] .. " was " .. approval.outcome)
 end
+
+-- Streaming events rebuild the transcript. Reuse unchanged text but catch
+-- edits even if the same source table and request ID are reused.
+local sample = command("echo 你好")
+local decode, calls = vim.fn.char2nr, 0
+vim.fn.char2nr = function(char) calls = calls + 1; return decode(char) end
+entries.build({ sample }, {}, {})
+calls = 0
+local cached = entries.build({ sample }, {}, {})[1]
+vim.fn.char2nr = decode
+assert(cached.detail == sample.prompt and calls == 0, "decoded unchanged request again")
+sample.prompt = "echo 你好\27"
+assert(entries.build({ sample }, {}, {})[1].detail == [[echo 你好\x1b]], "stale cached request")
