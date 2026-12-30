@@ -43,7 +43,8 @@ function s.rpc(name, args, cb, stream)
   if args.type == "thread.visit" then return cb("Read only") end
   cb(nil, responses[name])
 end
-package.loaded["neotea.connection"] = { new = function(_, status, ready)
+package.loaded["neotea.connection"] = { new = function(env, status, ready)
+  s.env = env
   return { start = function() ready(s, shell); status("online") end, stop = function() end }
 end }
 require("neotea").setup({ environments = { { name = "my/box" } } })
@@ -207,7 +208,7 @@ assert(calls[#calls].cwd == "/checkout" and calls[#calls].query == "a" and #resu
 api.complete(id("p"), {}, "@", "a", done)
 assert(calls[#calls].cwd == "/project")
 responses["server.refreshProviders"] = { providers = {
-  { instanceId = "other", skills = { { name = "wrong", enabled = true } } },
+  { instanceId = "other", skills = { { name = "alternate", enabled = true } } },
   { instanceId = "claudeAgent", workspaceSnapshots = {
     { cwd = "/checkout", skills = { { name = "review", enabled = true }, { name = "disabled", enabled = false },
       { name = "internal", enabled = true, userInvocable = false } }, slashCommands = { { name = "compact" }, { name = "help" } } }
@@ -217,6 +218,31 @@ api.complete(id("t"), {}, "$", "", done)
 assert(calls[#calls].instanceId == "claudeAgent" and #result == 1 and result[1].word == "$review")
 api.complete(id("t"), {}, "/", "co", done)
 assert(#result == 1 and result[1].word == "/compact")
+
+-- The running provider can differ from the model selection. A draft has only a project and a picker choice.
+change(row("t", { providerInstanceId = "other" }))
+api.complete(id("t"), {}, "$", "", done)
+assert(calls[#calls].instanceId == "other" and calls[#calls].cwd == "/project" and result[1].word == "$alternate")
+settings.projectSettingsOverrides.p.defaultModelSelection = { instanceId = "claudeAgent", model = "sample" }
+responses["server.getConfig"].providers = { { instanceId = "other", status = "ready", models = { { slug = "alt" } } } }
+api.complete(id("p"), {}, "/", "", done)
+assert(calls[#calls].instanceId == "claudeAgent" and calls[#calls].cwd == "/project" and #result == 0)
+api.options(id("p"), {}, done)
+api.complete(id("p"), { model = result.models[1].id }, "$", "", done)
+assert(calls[#calls].instanceId == "other" and calls[#calls].cwd == "/project" and #result == 1)
+
+local rpc, reply = s.rpc
+s.rpc = function(_, _, cb) reply = cb end
+api.complete(id("t"), {}, "$", "", done)
+change(row("t", { worktreePath = "/checkout" }))
+reply(nil, responses["server.refreshProviders"])
+assert(result == "Workspace changed")
+s.env.url = "http://box:1234"
+local pair
+api.complete(id("t"), {}, "@", "", function(err, _, prompt) result, pair = err, prompt end)
+reply("The authenticated token is missing required scope: filesystem:read.")
+assert(pair and result:find(":NeoteaPair my/box", 1, true))
+s.rpc, s.env.url = rpc, nil
 
 previous = t()
 local reload
