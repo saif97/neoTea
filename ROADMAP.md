@@ -4,24 +4,23 @@ neotea aims for T3 Code's everyday features, done the Neovim way. It does not co
 
 ## Works today
 
-Several machines over Tailscale in one list, live threads, streaming, send and steer, stop, approve and decline, questions, new thread, settle, earlier messages, step output, send a selection, thread diff.
+Several machines over Tailscale in one list, live threads, streaming, send and steer, stop, approve and decline, questions, new thread, model, effort and permission mode, settle, earlier messages, step output, send a selection, thread diff.
 
 ## Next: daily use
 
 1. **Find a thread**: through `vim.ui.select`, so it uses the picker the user already has.
-2. **Model, effort and permission mode**: pick them for a new thread and change them on an open one.
-3. **Queue a message**: hold a follow-up for the next turn, and edit or send it early.
-4. **Composer completion**: `@` files, `/` commands and `$` skills, through Neovim's own completion.
-5. **Attachments**: files, and images from the clipboard.
+2. **Queue a message**: hold a follow-up for the next turn, and edit or send it early.
+3. **Composer completion**: `@` files, `/` commands and `$` skills, through Neovim's own completion.
+4. **Attachments**: files, and images from the clipboard.
 
 ## Then: working on code
 
-6. **Bring your own tools**: let users choose what opens a diff, a project or a file, such as their diff plugin or another editor.
-7. **Plan mode**: read a plan, then accept it or ask for changes.
-8. **Worktrees and branches**: choose where a new thread runs, and open its folder in Neovim.
-9. **Terminals**: open a thread's terminals in Neovim.
-10. **Rewind**: edit an earlier message, with or without reverting files.
-11. **Commit, push and pull requests** from a thread.
+5. **Bring your own tools**: let users choose what opens a diff, a project or a file, such as their diff plugin or another editor.
+6. **Plan mode**: read a plan, then accept it or ask for changes.
+7. **Worktrees and branches**: choose where a new thread runs, and open its folder in Neovim.
+8. **Terminals**: open a thread's terminals in Neovim.
+9. **Rewind**: edit an earlier message, with or without reverting files.
+10. **Commit, push and pull requests** from a thread.
 
 ## Later
 

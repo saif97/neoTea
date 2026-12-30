@@ -1,7 +1,7 @@
 -- State to a drawn screen. `S` is the state of one open neotea, made by open() in init.lua.
 local api = vim.api
 local draw, keys, layout = require("neotea_ui.draw"), require("neotea_ui.keys"), require("neotea_ui.layout")
-local requests, server = require("neotea_ui.requests"), require("neotea.api")
+local drafts, requests, server = require("neotea_ui.drafts"), require("neotea_ui.requests"), require("neotea.api")
 local M = {}
 local hint_ns = api.nvim_create_namespace("neotea-hint")
 local components = {
@@ -26,14 +26,17 @@ function M.on_screen(S) return S ~= nil and api.nvim_get_current_tabpage() == S.
 function M.new_id(project_id) return "new:" .. project_id end
 function M.new_project(id) return id and id:match("^new:(.*)$") end
 
--- The open thread, or a stand-in for one that is not created yet.
+-- The open thread, or a stand-in for one that is not created yet. That one shows only what was chosen for it.
 function M.thread(S)
   local project_id = M.new_project(S.id)
   if not project_id then return S.id and server.thread(S.id) end
   for _, p in ipairs(server.projects()) do
     if p.id == project_id then
+      local c = drafts.choice(S.id)
       return { id = S.id, new = true, starting = requests.busy("send:" .. S.id), title = "New thread", project = p.title,
-        project_id = p.id, environment = p.environment, host = p.host, status = "idle", loaded = true, entries = {} }
+        project_id = p.id, environment = p.environment, host = p.host, status = "idle", loaded = true, entries = {},
+        model = c.model and c.model.short, provider = c.model and c.model.kind, effort = c.effort and c.effort.id,
+        mode = c.mode and c.mode.name }
     end
   end
 end

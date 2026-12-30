@@ -2,6 +2,7 @@ local config = require("neotea.config")
 local connection = require("neotea.connection")
 local entries = require("neotea.entries")
 local clean = entries.clean
+local models = require("neotea.models")
 local threads = require("neotea.threads")
 local view = require("neotea.view")
 local M = {}
@@ -297,26 +298,61 @@ local function project_path(path)
   return vim.fs.normalize(path, { expand_env = false })
 end
 
-local function enabled(settings, overrides, id)
-  local instance = (settings.providerInstances or {})[id] or {}
-  local override = (overrides.providerInstances or {})[id] or {}
-  if override.enabled ~= nil then return override.enabled end
-  return instance.enabled ~= false
+-- T3's row for a thread or, for a new thread, its project. The id is public, and the machine must be online.
+local function target(id)
+  local env, own, err = online(id)
+  if not env then return nil, nil, err end
+  local row = env.store.rows[own]
+  local project_id = row and row.projectId or own
+  if not row and not env.store.projects[own] then return nil, nil, "This is no longer in the list" end
+  return env, row, project_id
 end
 
-local function project_model(settings, overrides, selection)
-  if not selection then return end
-  local id = selection.instanceId
-  if not enabled(settings, overrides, id) then return end
-  local prefs = (settings.providerModelPreferences or {})[id] or {}
-  if not vim.list_contains(prefs.hiddenModels or {}, selection.model) then return selection end
-  -- Custom models remain selectable even if the catalog entry is hidden.
-  local instance = (settings.providerInstances or {})[id] or {}
-  for _, custom in ipairs((instance.config or {}).customModels or {}) do
-    if (type(custom) == "table" and custom.slug or custom) == selection.model then return selection end
+-- What may be chosen on the machine of a thread, or of a project for a thread not created yet. `choice` is what the
+-- draft of that new thread holds: { model, effort, mode }, as handed out here. Ids are opaque and go to choose() and create().
+-- models[] = { id, name, provider, kind, short, legacy, current }
+-- efforts[] = { id, name, current }      -- nil when the model in effect has none
+-- modes[]   = { id, name, description, unsafe, current }
+-- model     = the model in effect, shaped like models[]
+function M.options(id, choice, cb)
+  local env, row, project_id = target(id)
+  if not env then return cb(project_id) end
+  env.session.rpc("server.getConfig", vim.empty_dict(), function(err, server)
+    if err then return cb(err) end
+    if not pcall(function()
+      cb(nil, models.options(models.scope(server, project_id, env.store.projects[project_id]), row, choice))
+    end) then cb("Invalid T3 settings") end
+  end)
+end
+
+-- T3 names the thread in its refusals: "Thread thread:project:... has an active turn. Stop the current turn to ...".
+local function short(err)
+  return err and (err:gsub("^Thread %S+ ", "This thread "))
+end
+
+-- Change the model, its effort or the permission mode of a thread. `value` is an id from options().
+-- cb(err, note): the note says what else changed, such as an effort the new model does not have.
+function M.choose(id, what, value, cb)
+  local env, row, project_id = target(id)
+  if not env then return cb(project_id) end
+  if not row then return cb("This is no longer in the list") end
+  if what == "mode" then
+    if not vim.tbl_contains(vim.tbl_map(function(m) return m.id end, models.modes), value) then
+      return cb("Unknown permission mode")
+    end
+    return dispatch(id, "thread.runtime-mode.set", { runtimeMode = value }, function(e) cb(short(e)) end)
   end
+  env.session.rpc("server.getConfig", vim.empty_dict(), function(err, server)
+    if err then return cb(err) end
+    local scope = models.scope(server, project_id, env.store.projects[project_id])
+    local ok, selection, note = pcall(models.change, scope, row, what, value)
+    if not ok then return cb("Invalid T3 settings") end
+    if not selection then return cb(note) end
+    dispatch(id, "thread.model-selection.set", { modelSelection = selection }, function(e) cb(short(e), not e and note or nil) end)
+  end)
 end
 
+-- `opts.model`, `opts.effort` and `opts.mode` are ids from options(). With none, T3's defaults are used.
 function M.create(opts, cb)
   if not utf8:match(opts.text) then return cb("Message is not valid UTF-8") end
   local env, project_id, offline = online(opts.project_id)
@@ -324,34 +360,21 @@ function M.create(opts, cb)
   local session = env.session
   session.rpc("server.getConfig", vim.empty_dict(), function(err, server)
     if err then return cb(err) end
-    local settings = server.settings
-    local overrides = (settings.projectSettingsOverrides or {})[project_id] or {}
     local project = env.store.projects[project_id] or {}
-    local legacy = not settings.projectSettingsFolded and project or {}
-    local model = project_model(settings, overrides, overrides.defaultModelSelection or legacy.defaultModelSelection)
-      or settings.defaultModelSelection
-    if model and not enabled(settings, overrides, model.instanceId) then model = nil end
-    local mode = overrides.defaultThreadEnvMode or legacy.defaultThreadEnvMode
+    local scope = models.scope(server, project_id, project)
+    local settings = scope.settings
+    local mode = scope.overrides.defaultThreadEnvMode or scope.legacy.defaultThreadEnvMode
     -- T3 uses the checkout for the first thread of a newly named project.
     if not mode and project.workspaceRoot and server.newProjectsRoot and
         vim.fs.dirname(project_path(project.workspaceRoot)) == project_path(server.newProjectsRoot) then
       if not env.store:has_threads(project_id) then mode = "local" end
     end
     mode = mode or settings.defaultThreadEnvMode
-    if not model then
-      for _, provider in ipairs(server.providers) do
-        if provider.status == "ready" and enabled(settings, overrides, provider.instanceId) then
-          for _, m in ipairs(provider.models) do
-            if m.isDefault then model = { instanceId = provider.instanceId, model = m.slug }; break end
-          end
-        end
-        if model then break end
-      end
-    end
+    local model, runtime, why = models.start(scope, models.default_model(scope), models.default_mode(scope), opts)
+    if why then return cb(why) end
     if not model then return cb("No default model available in T3") end
     session.rpc("orchestration.launchThread", {
-      commandId = random_id(), projectId = project_id, modelSelection = model,
-      runtimeMode = overrides.defaultRuntimeMode or settings.defaultRuntimeMode,
+      commandId = random_id(), projectId = project_id, modelSelection = model, runtimeMode = runtime,
       interactionMode = "default",
       workspaceStrategy = mode == "worktree" and { type = "worktree", baseRef = "HEAD" } or { type = "root" },
       generateTitle = true,

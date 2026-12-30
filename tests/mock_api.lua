@@ -461,6 +461,68 @@ function M.answer(id, request_id, answers, cb)
   call("answer", { id, request_id, answers }, cb, function() settle_request(id, request_id, "answered") end, id)
 end
 
+-- Three models on every machine. `efforts` is what a model really offers.
+local levels = { { id = "low", name = "Low" }, { id = "medium", name = "Medium" }, { id = "high", name = "High" } }
+local catalog = {
+  { id = "opus", name = "Claude Opus 5.6", provider = "Claude", kind = "claude", short = "Opus 5.6", efforts = levels },
+  { id = "haiku", name = "Claude Haiku 4.5", provider = "Claude", kind = "claude", short = "Haiku 4.5" },
+  { id = "gpt", name = "GPT-6 Codex", provider = "Codex", kind = "codex", short = "GPT-6 Codex",
+    efforts = vim.list_extend(vim.deepcopy(levels), { { id = "xhigh", name = "Extra High" } }) },
+}
+local modes = {
+  { id = "approval-required", name = "Supervised", description = "Asks before commands and file changes" },
+  { id = "auto-accept-edits", name = "Auto accept edits", description = "Approves edits, asks before other actions" },
+  { id = "auto", name = "Auto", description = "Supported providers approve routine actions, others still ask" },
+  { id = "full-access", name = "Full access", description = "Runs commands and edits files without asking you", unsafe = true },
+}
+local function model_of(short) for _, m in ipairs(catalog) do if m.short == short then return m end end end
+local function item(m, current)
+  return { id = m.id, name = m.name, provider = m.provider, kind = m.kind, short = m.short, current = current }
+end
+local function with_effort(m, effort)
+  for _, level in ipairs(m and m.efforts or {}) do if level.id == effort then return effort end end
+end
+
+-- What is chosen is marked current: for a thread, what it has. For a new thread, only what its draft was given.
+function M.options(id, choice, cb)
+  call("options", { id, choice }, cb, function()
+    local t, choice = find(id), choice or {}
+    local now = t and model_of(t.model) or model_of("Opus 5.6")
+    for _, m in ipairs(catalog) do if m.id == choice.model then now = m end end
+    local effort = t and t.effort or choice.effort
+    local mode = t and t.mode or choice.mode
+    local out = { models = {}, modes = {}, model = item(now, true) }
+    for _, m in ipairs(catalog) do out.models[#out.models + 1] = item(m, (t ~= nil or choice.model ~= nil) and m == now) end
+    for _, level in ipairs(now.efforts or {}) do
+      out.efforts = out.efforts or {}
+      out.efforts[#out.efforts + 1] = vim.tbl_extend("force", {}, level, { current = level.id == effort })
+    end
+    for _, m in ipairs(modes) do
+      out.modes[#out.modes + 1] = vim.tbl_extend("force", {}, m, { current = m.name == mode or m.id == mode })
+    end
+    return out
+  end, id)
+end
+
+-- The thread takes the new values at once. A new model keeps the effort only if it has it.
+function M.choose(id, what, value, cb)
+  call("choose", { id, what, value }, cb, function()
+    local t = find(id)
+    if what == "model" then
+      for _, m in ipairs(catalog) do
+        if m.id == value then
+          t.model, t.provider, t.effort = m.short, m.kind, with_effort(m, t.effort)
+        end
+      end
+    elseif what == "effort" then
+      t.effort = value
+    else
+      for _, m in ipairs(modes) do if m.id == value then t.mode = m.name end end
+    end
+    touch(t)
+  end, id)
+end
+
 function M.create(opts, cb)
   call("create", { opts }, cb, function()
     local project
@@ -469,6 +531,10 @@ function M.create(opts, cb)
     local id = (on == "devbox" and "" or on .. "/") .. "created" .. #threads
     vim.defer_fn(function()
       local t = thread(id, project, opts.text, { activity_at = os.time() })
+      local m = opts.model and model_of(({ opus = "Opus 5.6", haiku = "Haiku 4.5", gpt = "GPT-6 Codex" })[opts.model])
+      if m then t.model, t.provider, t.effort = m.short, m.kind, nil end
+      if opts.effort then t.effort = opts.effort end
+      for _, mode in ipairs(modes) do if mode.id == opts.mode then t.mode = mode.name end end
       add_user(t, opts.text)
       stored[id].entries, t.entries = t.entries, {}
       M.emit("threads")

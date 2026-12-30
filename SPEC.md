@@ -30,6 +30,7 @@ Each module has one job and requires only modules above it in its table.
 | `http` | The only place that opens a socket: address check, HTTP requests, WebSocket upgrade |
 | `entries` | T3 items to entries and steps |
 | `connection` | One environment's connection: token, identity check, pairing, requests, streams, reconnecting |
+| `models` | What may be chosen on one machine, and T3's defaults for a new thread: models, effort levels, permission modes. No I/O |
 | `threads` | T3 thread rows to one store per environment, and the merged list. No I/O |
 | `view` | One thread's snapshot, events and history pages to its content. No I/O |
 | `api` | The contract below: routes every call to its environment by id |
@@ -94,11 +95,30 @@ api.send(id, text, cb)           -- starts a turn, or steers the running one
 api.stop(id, cb)
 api.respond(id, request_id, decision, cb)   -- "accept" | "decline"
 api.answer(id, request_id, answers, cb)     -- answers: question id -> an option's value or typed text, or a list of them
-api.create({ project_id, text }, cb)        -- result: thread id; T3's defaults for model and mode
+api.create({ project_id, text, model, effort, mode }, cb)  -- result: thread id. The last three are ids from options(), or nil for T3's defaults
+api.options(id, choice, cb)      -- what may be chosen for a thread, or for a new one on a project; see below
+api.choose(id, what, value, cb)  -- what = "model"|"effort"|"mode"; value is an id from options(); on an open thread. cb(err, note)
 api.settle(id, settled, cb)
 api.step_detail(id, step_id, cb) -- result: { detail, diff }; for a step with `deferred`
 api.diff(id, cb)                 -- result: unified patch text for the whole thread
 ```
+
+### Choosing model, effort and permission mode
+
+`options(id, choice, cb)` takes a thread id, or a project id for a thread that does not exist yet. `choice` is what the draft of that new thread holds, `{ model, effort, mode }`, as handed out here; it is ignored for an existing thread. It reads the machine's settings once and returns what that machine, and only that machine, offers:
+
+```lua
+Options = {
+  models,   -- { id, name, provider, kind, short, legacy, current }[]: ready providers that are on, no hidden models, in T3's order
+  efforts,  -- { id, name, current }[], or nil: the levels the model in effect really has, without prompt-injected ones
+  modes,    -- { id, name, description, unsafe, current }[]: what the provider supports, the safest first. unsafe = full access
+  model,    -- the model in effect, shaped like models[]: the thread's own, or the draft's, or T3's default
+}
+```
+
+`current` marks what is really in effect: for a thread, what it has. For a new thread, only what its draft was given. Nothing is marked for a draft that has no choice, so T3's default mode is never presented as a pick. The ids are opaque.
+
+`choose` sends T3's own commands: `thread.model-selection.set` for a model or an effort (an effort is the same model with another option), `thread.runtime-mode.set` for a mode. Only the one named is sent. A model change never touches the mode, and a mode change never touches the model. A new model keeps the options it also has, with a value it accepts. If the effort cannot stay, the note in `cb` says so. T3 refuses some changes, and its reason is the error: a provider change or a mode change while a turn runs, if the session cannot switch in place. `create` refuses a model that the machine does not offer, an effort the model lacks, and a mode the provider does not support, before it sends anything.
 
 Thread and project ids are opaque and unique across environments. Every call finds its environment from the id, and there is no default one. To start a thread on a machine, pass the id of a project on it. Request, entry and step ids are T3's own: they are unique within a thread only.
 
@@ -175,6 +195,7 @@ A finished run shows like the web UI: user message, one folded `work` entry, fin
 - Every action has a named key that the user can change. `lua/neotea_ui/keys.lua` lists them.
 - `find` (ours, `/` in the thread list, `g/` anywhere) offers every thread of every machine through `vim.ui.select` with `kind = "neotea_thread"`. Choosing one opens it, undoing a machine filter or a folded settled group if they hide it.
 - `machine` (ours, `gm`) shows the threads of one machine or of all, through `vim.ui.select`. The choice lasts until neotea closes.
+- `modelPicker.toggle`, `composer.effort` and `composer.mode` (T3's names, `go`, `ge`, `ga`) choose the model, effort and permission mode through `vim.ui.select`. A click on the model, effort or mode in the message box does the same. On an open thread the choice goes to the thread and machine that were on screen when the picker opened. If either has changed by the time you choose, nothing is sent and it says so. On a new thread the choice stays with its draft until the thread is created, and a failed create keeps it. Without a choice nothing differs from before. Full access is labelled in the list, is never first and is never marked unless it is in use. Nothing but the mode picker changes the mode.
 - Markdown: headings, nested lists, bold, inline code, links, quotes, tables, rules, fenced code and diffs. Use Tree-sitter highlighting for fenced code when a parser exists.
 - A redraw keeps the cursor, scroll position, visual selection, folds and draft. It follows the end only when the cursor is already there. A draft belongs to its thread, and a failed send keeps it.
 - Streaming stays smooth in a thread with 300 entries: throttle redraws and cache rendered entries.
@@ -182,7 +203,7 @@ A finished run shows like the web UI: user message, one folded `work` entry, fin
 
 ## Not in this version
 
-Terminals, model and mode pickers, attachments, search, image rendering, HTML renders, HTTPS, DPoP, T3 Connect, SSH, LAN addresses.
+Terminals, attachments, search, image rendering, HTML renders, HTTPS, DPoP, T3 Connect, SSH, LAN addresses.
 
 ## Tests
 

@@ -26,6 +26,12 @@ local function effort(text)
   return { { table.concat(bars, "", 1, level), "NeoteaText" }, { table.concat(bars, "", level + 1), "NeoteaDim" } }
 end
 
+-- A click on a value opens the picker for it, like its key.
+local function clickable(segments, action)
+  for _, s in ipairs(segments) do s.act = { action } end
+  return segments
+end
+
 function M.render(ctx)
   local t, tw = ctx.thread or {}, ctx.text_width
   local left = { (" "):rep(ctx.pad - 2) }
@@ -40,13 +46,14 @@ function M.render(ctx)
   if not ctx.compact then
     local right = {}
     if t.model then
-      vim.list_extend(right, { format.provider_mark(t.provider), { " " .. draw.line(t.model) .. " ", "NeoteaText" } })
+      vim.list_extend(right, clickable({ format.provider_mark(t.provider), { " " .. draw.line(t.model) .. " ", "NeoteaText" } },
+        "modelPicker.toggle"))
     end
-    if t.effort then vim.list_extend(right, effort(draw.line(t.effort))) end
+    if t.effort then vim.list_extend(right, clickable(effort(draw.line(t.effort)), "composer.effort")) end
     right[#right + 1] = { "   " }
     right[#right + 1] = t.status == "working" and ctx.draft_empty and ctx.live(t) and { " ■ ", "NeoteaStop", act = { "thread.stop" } }
       or { " ↑ ", "NeoteaSend", act = { "send" } }
-    rows[#rows + 1] = framed(draw.spread(tw, t.mode and { { draw.line(t.mode), "NeoteaDim" } } or {}, right))
+    rows[#rows + 1] = framed(draw.spread(tw, t.mode and { { draw.line(t.mode), "NeoteaDim", act = { "composer.mode" } } } or {}, right))
   end
   rows[#rows + 1] = { left, { "╰" .. ("─"):rep(tw + 2) .. "╯", "NeoteaBorder" } }
   if not ctx.compact then

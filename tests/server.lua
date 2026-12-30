@@ -63,6 +63,8 @@ function M:message(text)
   if self.answer then
     local value = self.answer(msg.tag, msg.payload)
     if value == false then return end
+    -- A string is T3 refusing the call.
+    if type(value) == "string" then return self:exit(msg.id, value) end
     if value then return self:write({ _tag = "Exit", requestId = msg.id, exit = { _tag = "Success", value = value } }) end
   end
   self:exit(msg.id)

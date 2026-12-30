@@ -1,6 +1,6 @@
 local function read(path) return table.concat(vim.fn.readfile(path), "\n") end
 
-local core = { "config", "ws", "http", "entries", "connection", "threads", "view", "api" }
+local core = { "config", "ws", "http", "entries", "connection", "models", "threads", "view", "api" }
 local ui = { "draw", "highlights", "keys", "stats", "format", "markdown", "layout", "components",
   "drafts", "requests", "screen", "find", "actions", "init" }
 local function rank(order, name)
@@ -52,6 +52,7 @@ end
 local commands = {
   "workspace.focusNext", "workspace.focusPrevious", "thread.stop", "thread.next", "thread.previous",
   "chat.new", "thread.settle", "diff.toggle", "sidebar.toggle", "threadPanel.toggle",
+  "modelPicker.toggle", "composer.effort", "composer.mode",
 }
 local actions, keys = require("neotea_ui.actions"), require("neotea_ui.keys")
 for name in pairs(actions) do
