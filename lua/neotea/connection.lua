@@ -163,12 +163,19 @@ local function open(env, ready, online, lost)
       send({ _tag = "Ack", requestId = msg.requestId })
       for _, item in ipairs(msg.values) do pcall(req.cb, nil, item) end
     else
+      -- The reply is the server's, so it may be anything. Whatever it is, the caller gets an answer.
+      local exit = type(msg.exit) == "table" and msg.exit or {}
+      local success = not req.stream and exit._tag == "Success"
+      local default = req.stream and "T3 stream ended" or "T3 rejected the request"
+      local ok, message = pcall(function()
+        local text = ((((exit.cause or {})[1] or {}).error or {}).message)
+        if type(text) ~= "string" then return default end
+        if text:find(token, 1, true) then return "T3 rejected the request" end
+        return (entries.clean(text):gsub("%s+", " ")):sub(1, 300)
+      end)
       pending[msg.requestId] = nil
-      if not req.stream and msg.exit._tag == "Success" then return pcall(req.cb, nil, msg.exit.value) end
-      local cause = (msg.exit.cause or {})[1] or {}
-      local message = (cause.error or {}).message or (req.stream and "T3 stream ended" or "T3 rejected the request")
-      if message:find(token, 1, true) then message = "T3 rejected the request" end
-      pcall(req.cb, (entries.clean(message):gsub("%s+", " ")):sub(1, 300))
+      if success then return pcall(req.cb, nil, exit.value) end
+      pcall(req.cb, ok and message or default)
     end
   end
 
