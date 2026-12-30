@@ -3,6 +3,7 @@ local api, fn = vim.api, vim.fn
 local layout = require("neotea_ui.layout")
 local M = {}
 local drafts = {} -- thread id -> buffer, "" for text typed before any thread is open
+local choices = {} -- id of a thread not created yet -> { model, effort, mode }: what was chosen for it, as the api gave it out
 
 function M.text(buf) return table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), "\n") end
 
@@ -29,8 +30,32 @@ function M.append(id, text, before)
   for _, win in ipairs(fn.win_findbuf(buf)) do api.nvim_win_set_cursor(win, { #lines, #lines[#lines] }) end
 end
 
--- Hand over text typed before its thread existed.
+-- What was chosen for a thread that is not created yet.
+function M.choice(id) return choices[id] or {} end
+
+-- The ids that api.create() takes.
+function M.ids(id)
+  local c = choices[id] or {}
+  return { model = c.model and c.model.id, effort = c.effort and c.effort.id, mode = c.mode and c.mode.id }
+end
+
+-- Keep `item` as the choice of `kind`. `model` is the model in effect, which an effort belongs to. Another model
+-- drops the effort, since levels differ between models. A mode is only ever changed by choosing a mode.
+function M.choose(id, kind, item, model)
+  local c = choices[id] or {}
+  choices[id] = c
+  if kind == "model" then
+    c.model, c.effort = item, nil
+  elseif kind == "effort" then
+    c.model, c.effort = c.model or model, item
+  else
+    c.mode = item
+  end
+end
+
+-- Hand over text typed before its thread existed. The draft ends here, and so does what was chosen for it.
 function M.move(from, to)
+  choices[from] = nil
   local buf, there = drafts[from], drafts[to]
   if not buf or not api.nvim_buf_is_valid(buf) or layout.is_empty(buf) then return end
   if there and api.nvim_buf_is_valid(there) and not layout.is_empty(there) then
@@ -48,7 +73,7 @@ function M.drop_empty()
       api.nvim_buf_delete(buf, { force = true })
       valid = false
     end
-    if not valid then drafts[id] = nil end
+    if not valid then drafts[id], choices[id] = nil, nil end
   end
 end
 

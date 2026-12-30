@@ -197,6 +197,59 @@ A["chat.new"] = function(ui)
   vim.ui.select(projects, { prompt = "New thread in", format_item = label }, start)
 end
 
+---------------------------------------------------------------- model, effort and permission mode
+-- Chosen in your own picker. A change to an open thread goes to the thread and machine on screen when the picker opened:
+-- if either is gone by the time you choose, nothing is sent. A new thread keeps the choice in its draft.
+local function line(item) return draw.line(item.name) end
+local pickers = {
+  model = { prompt = "Model", list = function(o) return o.models end, none = "No model is available on this machine.",
+    label = function(i) return draw.line(i.provider) .. "  " .. line(i) .. (i.legacy and " (legacy)" or "") end },
+  effort = { prompt = "Effort", list = function(o) return o.efforts end, none = "This model has no effort levels.", label = line },
+  mode = { prompt = "Permission mode", list = function(o) return o.modes end, none = "No permission mode is available.",
+    -- The whole point of this list is that nothing is chosen for you: it starts with the safest, and the one that lets
+    -- the agent act alone says so.
+    label = function(i) return (i.unsafe and "⚠ " or "") .. line(i) .. " — " .. draw.line(i.description) end },
+}
+
+local function choose(ui, kind)
+  local S, t = ui.state, screen.thread(ui.state)
+  if not t then return notify("Open a thread first.") end
+  if offline(t) then return end
+  local picker, id, draft = pickers[kind], t.id, t.new
+  -- The same thread on the same machine, still on screen.
+  local function unchanged()
+    local now = ui.state == S and screen.on_screen(S) and screen.thread(S)
+    return now and now.id == id and now.environment == t.environment
+  end
+  once("options:" .. id, function(done)
+    server.options(draft and t.project_id or id, draft and drafts.ids(id) or nil, function(err, o)
+      done(err)
+      if err then return end
+      if not unchanged() then return notify("The thread changed, so nothing was changed.", vim.log.levels.WARN) end
+      local items = picker.list(o)
+      if not items or #items == 0 then return notify(picker.none, vim.log.levels.INFO) end
+      local function format(item) return (item.current and "● " or "  ") .. picker.label(item) end
+      vim.ui.select(items, { prompt = picker.prompt, format_item = format }, function(item)
+        if not item then return end
+        if not unchanged() then return notify("The thread changed, so nothing was changed.", vim.log.levels.WARN) end
+        if draft then
+          drafts.choose(id, kind, item, o.model)
+          return screen.redraw(S)
+        end
+        once("choose:" .. id, function(finished)
+          server.choose(id, kind, item.id, function(e, note)
+            finished(e)
+            if note then notify(note, vim.log.levels.INFO) end
+          end)
+        end)
+      end)
+    end)
+  end)
+end
+A["modelPicker.toggle"] = function(ui) choose(ui, "model") end
+A["composer.effort"] = function(ui) choose(ui, "effort") end
+A["composer.mode"] = function(ui) choose(ui, "mode") end
+
 ---------------------------------------------------------------- conversation
 -- For a step, `entry` is the entry that owns it.
 function A.fold(ui, id, open, entry, step)
@@ -398,7 +451,8 @@ function A.send(ui)
   end
   requests.set_busy("send:" .. id, true)
   if t.new then
-    server.create({ project_id = t.project_id, text = text }, done)
+    local pick = drafts.ids(id)
+    server.create({ project_id = t.project_id, text = text, model = pick.model, effort = pick.effort, mode = pick.mode }, done)
   else
     server.send(id, text, done)
   end
