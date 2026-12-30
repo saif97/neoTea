@@ -1,5 +1,6 @@
 local entries = require("neotea.entries")
 local clean = entries.clean
+local models = require("neotea.models")
 -- One store per environment. Inside a store, ids are T3's own. Ids on the threads and projects it gives out start with
 -- the environment's id, so that no two environments can share one.
 local M, Store = {}, {}
@@ -8,10 +9,6 @@ Store.__index = Store
 function M.new(env)
   return setmetatable({ env = env, projects = {}, threads = {}, rows = {}, visited = {} }, Store)
 end
-
-local providers = { codex = "codex", claudeAgent = "claude", claude = "claude", cursor = "cursor" }
-local modes = { ["approval-required"] = "Supervised", ["auto-accept-edits"] = "Auto accept edits",
-  auto = "Auto", ["full-access"] = "Full access" }
 
 function Store:public(id) return self.env.id .. "/" .. id end
 function Store:get(id) return self.threads[id] end
@@ -40,12 +37,6 @@ function M.projects(stores)
     return a.title < b.title
   end)
   return list
-end
-
-local function model_name(slug)
-  local family, major, minor = slug:match("^claude%-(%a+)%-(%d+)%-(%d+)")
-  if family then return family:gsub("^%l", string.upper) .. " " .. major .. "." .. minor end
-  return clean(slug):gsub("^gpt%-", "GPT-")
 end
 
 local function activity(r)
@@ -153,10 +144,10 @@ function Store:add(r, old)
     id = self:public(id), environment = self.env.id, host = self.env.name, title = clean(r.title),
     project_id = r.projectId and self:public(r.projectId), project = clean((self.projects[r.projectId] or {}).title),
     branch = r.branch and clean(r.branch), worktree = r.worktreePath ~= nil, pr = pr and tonumber(pr.number),
-    provider = providers[r.providerInstanceId or selection.instanceId] or "other",
+    provider = models.kind(r.providerInstanceId or selection.instanceId),
     status = thread_status(r, self.visited[id]), settled = r.settledOverride == "settled",
-    activity_at = activity(r), model = model_name(selection.model), effort = clean(effort),
-    mode = modes[r.runtimeMode] or clean(r.runtimeMode), context = old.context, changes = old.changes,
+    activity_at = activity(r), model = models.name(selection.model), effort = clean(effort),
+    mode = models.mode_name(r.runtimeMode), context = old.context, changes = old.changes,
     loaded = old.loaded or false, has_earlier = old.has_earlier or false, entries = old.entries or {},
   }
   rows[id], threads[id] = r, thread

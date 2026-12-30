@@ -1,6 +1,6 @@
 local function read(path) return table.concat(vim.fn.readfile(path), "\n") end
 
-local core = { "config", "ws", "http", "entries", "connection", "threads", "view", "api" }
+local core = { "config", "ws", "http", "entries", "connection", "models", "threads", "view", "api" }
 local ui = { "draw", "highlights", "keys", "stats", "format", "markdown", "layout", "components",
   "drafts", "requests", "screen", "actions", "init" }
 local function rank(order, name)
