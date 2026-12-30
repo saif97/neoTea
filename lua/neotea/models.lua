@@ -273,6 +273,10 @@ function M.options(scope, thread, choice)
   local shown = locate(catalog, now)
   if not thread and choice.effort and reasoning(shown) then options = { { id = reasoning(shown).id, value = choice.effort } } end
   local out = { models = {}, modes = {}, efforts = efforts(shown, options), model = shown and entry(shown, true) }
+  -- A new thread has no effort until one is chosen, whatever the model would use.
+  if not thread and not choice.effort then
+    for _, level in ipairs(out.efforts or {}) do level.current = false end
+  end
   for _, m in ipairs(catalog) do out.models[#out.models + 1] = entry(m, marked and m == shown) end
   for _, m in ipairs(modes_of(scope, now and now.instanceId)) do
     out.modes[#out.modes + 1] = { id = m.id, name = m.name, description = m.description, unsafe = m.unsafe, current = m.id == mode }

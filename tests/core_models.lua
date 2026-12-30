@@ -116,6 +116,7 @@ local fresh = models.options(scope(), nil, nil)
 check("nothing is marked that was not given", #vim.tbl_filter(function(m) return m.current end, fresh.models), 0)
 check("nor a mode", #vim.tbl_filter(function(m) return m.current end, fresh.modes), 0)
 check("the model in effect is T3's default", fresh.model.name, "Claude Opus 5.6")
+check("nor a level, though the model has its own", #vim.tbl_filter(function(e) return e.current end, fresh.efforts), 0)
 local chosen = models.options(scope(), nil, { model = id_of(fresh.models, "GPT-5.5"), effort = "xhigh", mode = "full-access" })
 check("the draft's choice", { option(chosen.models, "GPT-5.5").current, option(chosen.efforts, "Extra High") and
   option(chosen.efforts, "Extra High").current, option(chosen.modes, "Full access").current }, { true, true, true })

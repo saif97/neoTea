@@ -325,6 +325,11 @@ function M.options(id, choice, cb)
   end)
 end
 
+-- T3 names the thread in its refusals: "Thread thread:project:... has an active turn. Stop the current turn to ...".
+local function short(err)
+  return err and (err:gsub("^Thread %S+ ", "This thread "))
+end
+
 -- Change the model, its effort or the permission mode of a thread. `value` is an id from options().
 -- cb(err, note): the note says what else changed, such as an effort the new model does not have.
 function M.choose(id, what, value, cb)
@@ -335,7 +340,7 @@ function M.choose(id, what, value, cb)
     if not vim.tbl_contains(vim.tbl_map(function(m) return m.id end, models.modes), value) then
       return cb("Unknown permission mode")
     end
-    return dispatch(id, "thread.runtime-mode.set", { runtimeMode = value }, cb)
+    return dispatch(id, "thread.runtime-mode.set", { runtimeMode = value }, function(e) cb(short(e)) end)
   end
   env.session.rpc("server.getConfig", vim.empty_dict(), function(err, server)
     if err then return cb(err) end
@@ -343,7 +348,7 @@ function M.choose(id, what, value, cb)
     local ok, selection, note = pcall(models.change, scope, row, what, value)
     if not ok then return cb("Invalid T3 settings") end
     if not selection then return cb(note) end
-    dispatch(id, "thread.model-selection.set", { modelSelection = selection }, function(e) cb(e, not e and note or nil) end)
+    dispatch(id, "thread.model-selection.set", { modelSelection = selection }, function(e) cb(short(e), not e and note or nil) end)
   end)
 end
 

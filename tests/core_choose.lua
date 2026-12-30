@@ -26,6 +26,7 @@ local function machine(id, providers, thread_model)
         providerModelPreferences = { claudeAgent = { hiddenModels = { "hidden" } } } }, providers = providers }
     end
     if method == "orchestration.launchThread" then return { threadId = "new" } end
+    if s.refuse and method == "orchestration.dispatchCommand" then return s.refuse end
   end
   vim.fn.mkdir(dir .. "/neotea", "p")
   vim.fn.writefile({ vim.json.encode({ environment = s.id, token = s.token }) }, dir .. "/neotea/" .. id .. ".json")
@@ -85,8 +86,9 @@ local function change(on, what, value)
   return e, note, dispatched(on == "a" and a or b, on == "a" and ma or mb)
 end
 local before = #a.calls
-local e, _, cmds = change("a", "mode", "full-access")
+local e, note0, cmds = change("a", "mode", "full-access")
 assert(not e, e)
+check("a mode change has no note", note0, nil)
 check("the mode", { cmds[1].type, cmds[1].threadId, cmds[1].runtimeMode }, { "thread.runtime-mode.set", "t", "full-access" })
 check("and nothing else", #cmds, 1)
 
@@ -113,6 +115,14 @@ err = call(api.choose, at.b, "effort", "high")
 check("an effort the model has not", err, "GPT has no such effort")
 err = call(api.choose, "nowhere/t", "mode", "auto")
 check("a thread on no machine", err, "This is no longer in the list")
+
+-- T3's own refusal, such as a change during a turn, is shown without the thread's internal name.
+a.refuse = "Thread thread:project:p:t has an active turn. Stop the current turn to change the runtime mode."
+check("a mode change during a turn", (call(api.choose, at.a, "mode", "auto")), "This thread has an active turn. Stop the current turn to change the runtime mode.")
+a.refuse = "Thread thread:project:p:t has an active turn. Wait for it to finish, then retry the provider selection change."
+check("a provider change during a turn", (call(api.choose, at.a, "model", id_of(o.models, "GPT"))),
+  "This thread has an active turn. Wait for it to finish, then retry the provider selection change.")
+a.refuse = nil
 
 ---------------------------------------------------------------- a new thread
 local function launch(on, opts)
