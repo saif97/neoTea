@@ -146,6 +146,7 @@ local function shape(self, r, old)
     activity_at = activity(r), model = models.name(selection.model), effort = clean(effort),
     mode = models.mode_name(r.runtimeMode), context = old.context, changes = old.changes, subagents = old.subagents,
     queue = old.queue, active_run = old.active_run, active_status = old.active_status, queue_held = old.queue_held,
+    suggestion = old.suggestion,
     loaded = old.loaded or false, has_earlier = old.has_earlier or false, entries = old.entries or {},
   }
 end

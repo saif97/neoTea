@@ -192,6 +192,7 @@ Thread = {
   has_earlier,  -- boolean
   active_run, active_status, -- id and status of the latest active, non-queued run in the thread stream, if any
   queue_held,   -- true if any queued run is paused, including hidden runs
+  suggestion,   -- string?: the message T3 suggests next, for the latest run once it completed (only while watched)
   queue,        -- QueueItem[] sorted by position then ordinal, nil when unwatched or disconnected
   entries,      -- Entry[], oldest first
 }
@@ -255,6 +256,7 @@ A finished run shows like the web UI: user message, one folded `work` entry, fin
 - Working threads go into a Working fold above Settled, closed at first, as in T3. A thread that finishes, fails or needs you comes back to the list. The open thread shows even when the fold is closed. `working` (ours, `gw`) opens and closes it. A working thread stays in the fold when its machine is not online, and says Offline or Connecting there.
 - `queue` (`Ctrl-s`) leaves a follow-up with T3. It stays out of the conversation until it starts. `queued` (`gq` or a click on the count) offers removal and, for `editable` items, editing in a separate buffer. Start is available when idle. Starting a paused message resumes the whole queue. Steering requires an active run that isn't waiting and an item without `own_turn`.
 - Before a queue action, verify the same UI, thread and environment are on screen and connected. Edit and remove require the selected item to be unchanged and still queued. Start and steer require the entire queue, `queue_held` and `active_run` to match the picker snapshot and `active_status` to be different from `waiting`.
+- **Suggested message.** The empty message box shows `suggestion` as its hint, unless the thread works, a send is under way or its machine is not online. `suggestion` (ours, `Tab` in insert mode) puts it in the box and sends nothing. Without one, the key is Neovim's own. It comes from `subscribePromptSuggestion`. T3's `promptSuggestionsEnabled` decides whether any are made.
 - Completion runs after a short pause or on `complete` (`Ctrl-Space`). Search the worktree or project on its own machine for `@` files. Use the provider's workspace catalogue when available for `/` commands and `$` skills. Ignore stale replies. While the menu is open, `Enter` accepts without sending.
 - `machine` (ours, `gm`) shows the threads of one machine or of all, through `vim.ui.select`. The choice lasts until neotea closes.
 - **Several machines** use the layout of one, and a machine that comes or goes moves nothing. The title row of the list names the machine shown, if not all. The `machine` picker says which are not online, and why. As in T3, only a working thread says that its machine is not online: other threads show what was last known. For the open thread the frame of the message box says it, with the reason, and a draft does not hide it.
