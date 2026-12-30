@@ -201,12 +201,23 @@ local function visible(item, run, attempts, stops)
   return true
 end
 
-local function substantive(text, n)
+-- T3's English progress openers (orchestrationV2Timeline.ts, see tests/T3-LICENSE).
+local narration = vim.regex([[\v\c^(now )?(let me|i('ll| will| am|'m) (now |going to )?(]]
+  .. "check|read|look|inspect|run|search|edit|update|fix|test|verify|start|open|create|write|build|investigate|"
+  .. "fetch|pull|push|commit|wait|watch|review|compare|trace|find|grep|scan|query|continue|proceed|try|clean|kill|stop"
+  .. ")|i('m| am) (now |still |currently )?("
+  .. "checking|reading|looking|inspecting|running|searching|editing|updating|fixing|testing|verifying|starting|"
+  .. "opening|creating|writing|building|investigating|fetching|pulling|pushing|committing|waiting|watching|"
+  .. "reviewing|comparing|tracing|finding|grepping|scanning|querying|continuing|proceeding|trying|cleaning|killing|stopping"
+  .. "))([^a-z0-9_]|$)")
+local answer_opener = vim.regex([[\v\c^(now )?let me\s+(just |briefly )?(take a (moment|second) to )?]]
+  .. "(know|be (clear|honest|direct|upfront|explicit)|summari[sz]e|explain|clarify|recap|answer|restate|reiterate)([^a-z0-9_]|$)")
+
+local function substantive(text, n, structured)
   if n < 120 then return false end
-  if n >= 320 or text:find("\n\n") or text:match("^#") then return true end
-  local start = text:lower():gsub("^now ", ""):gsub("’", "'"):gsub("^i'm still ", "i'm ")
-  return not (start:match("^let me check") or start:match("^i'll ") or start:match("^i will ") or
-    start:match("^i'm %a+ing ") or start:match("^i am %a+ing "))
+  if n >= 320 or text:find("\n\n") or structured then return true end
+  text = text:gsub("’", "'")
+  return not narration:match_str(text) or answer_opener:match_str(text) ~= nil
 end
 
 local housekeeping = {
@@ -225,8 +236,11 @@ local function classify(item)
   local n = vim.fn.strchars(text)
   local lines = "\n" .. text
   local rich = lines:find("\n#+%s") or lines:find("\n```") or lines:find("\n|[^\n]+|")
-  local _, bullets = lines:gsub("\n[ \t]*[%-%*+]%s+", "")
-  local traits = { length = n, thin = n <= 260 and not rich and bullets < 2, substantive = substantive(text, n) }
+  local _, bullets = lines:gsub("\n[ \t]*[%-%*+][ \t]+%S", "")
+  local _, numbered = lines:gsub("\n[ \t]*%d+%.[ \t]+%S", "")
+  bullets = bullets + numbered
+  local traits = { length = n, thin = n <= 260 and not rich and bullets < 2,
+    substantive = substantive(text, n, rich or bullets > 0) }
   replies[item] = traits
   return traits
 end

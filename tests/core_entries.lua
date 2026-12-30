@@ -93,3 +93,18 @@ replies[300] = vim.tbl_extend("force", replies[300], { text = "Still working" })
 local refreshed = entries.build(replies, {}, {})
 vim.fn.strchars = chars
 assert(scans == 1 and refreshed[300].text == "Still working")
+
+-- T3's interim narration rule before a steer, including structured answers.
+for opener, visible in pairs({
+  ["I'll leave the flag off because"] = true, ["I'm keeping the old cache"] = true,
+  ["Let me look at"] = false, ["Now I’m currently checking"] = false,
+  ["Let me briefly explain"] = true, ["Let me take a moment to be clear"] = true,
+  ["I'll run the tests.\n- First"] = true, ["I'll run the tests.\n1. First"] = true,
+}) do
+  local result = entries.build({
+    { id = "a", type = "assistant_message", runId = "r", text = opener .. (" word"):rep(32) },
+    { id = "s", type = "user_message", runId = "r", inputIntent = "steer" },
+    { id = "b", type = "assistant_message", runId = "r", text = "Done" },
+  }, {}, {})
+  assert((result[1].kind == "assistant") == visible, opener)
+end
