@@ -25,7 +25,7 @@ end
 
 ---------------------------------------------------------------- tokens
 -- One file per environment: { environment = T3's id of the server it is for, token, expires_at }.
-local function token_file(env) return token_dir .. "/" .. env.id .. ".json" end
+local function token_file(env) return token_dir .. "/" .. env.file .. ".json" end
 local function read(path) return table.concat(vim.fn.readfile(path), "\n") end
 
 -- Epoch seconds that os.date can show, or nil.

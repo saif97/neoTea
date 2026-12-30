@@ -176,7 +176,7 @@ local function configure()
   stop()
   environments, stores = {}, {}
   for i, e in ipairs(source) do
-    local env = { id = e.id, name = e.name, url = e.url, status = "offline" }
+    local env = { id = e.id, file = e.file, name = e.name, url = e.url, status = "offline" }
     env.store, env.link = threads.new(env), connect(env)
     environments[i], stores[i] = env, env.store
   end

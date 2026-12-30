@@ -24,7 +24,10 @@ local function online(name)
     for _, e in ipairs(api.environments()) do if e.name == name then return e.status == "online" end end
   end
 end
-local function text() local t = api.thread("a/t"); return t and t.loaded and t.entries[1] and t.entries[1].text end
+-- Ids are made of a name and an address, so ask for them.
+local A
+local function id(name) for _, e in ipairs(api.environments()) do if e.name == name then return e.id end end end
+local function text() local t = api.thread(A .. "/t"); return t and t.loaded and t.entries[1] and t.entries[1].text end
 
 -- A listener may ask for the environments.
 local depth, deepest = 0, 0
@@ -35,8 +38,9 @@ local off = api.on("environments", function()
   depth = depth - 1
 end)
 use({ "a", a })
+A = id("a")
 api.start()
-api.watch("a/t")
+api.watch(A .. "/t")
 wait("a", function() return online("a")() and text() == "text a" end)
 
 -- The same list again changes nothing, and another list is connected to. The open thread stays open.
@@ -48,7 +52,7 @@ wait("both", function() return online("a")() and online("b")() and text() == "te
 assert(#api.threads() == 2)
 use({ "b", b })
 wait("b", online("b"))
-assert(#api.threads() == 1 and not api.thread("a/t"))
+assert(#api.threads() == 1 and not api.thread(A .. "/t"))
 assert(deepest < 5 and #said == 0, "nested " .. deepest)
 off()
 -- While neotea is closed, setup() connects nothing.
@@ -60,8 +64,9 @@ vim.wait(100)
 assert(a.connections == connections)
 
 -- Another server is paired under a's name, and has a thread with the same id. Nothing of the old one may be answered there.
+A = id("a")
 api.start()
-api.watch("a/t")
+api.watch(A .. "/t")
 wait("a", function() return online("a")() and text() == "text a" end)
 a:stop()
 local port, home = b.port, b
@@ -74,15 +79,15 @@ local stale
 api.on("environments", function() if online("a")() and text() == "text a" then stale = true end end)
 api.on("threads", function() if online("a")() and text() == "text a" then stale = true end end)
 local paired
-api.pair("a", "http://x/pair#token=CODE", function(err) paired = err or "yes" end)
+api.pair(A, "http://x/pair#token=CODE", function(err) paired = err or "yes" end)
 wait("paired", function() return paired == "yes" and online("a")() end)
 vim.wait(100)
-assert(not stale and text() ~= "text a" and api.thread("a/t").title == "On b")
+assert(not stale and text() ~= "text a" and api.thread(A .. "/t").title == "On b")
 
 -- setup() drops a machine while it is being paired: it must not connect.
 home.code, home.status = "CODE", {}
 paired = nil
-api.pair("a", "http://x/pair#token=CODE", function(err) paired = err or "yes" end)
+api.pair(A, "http://x/pair#token=CODE", function(err) paired = err or "yes" end)
 a.port = port
 a:listen()
 use({ "b", a })

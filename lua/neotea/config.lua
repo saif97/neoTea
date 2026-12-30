@@ -10,9 +10,12 @@ local function environments(list)
       error("neotea: every environment needs a name of its own", 0)
     end
     seen[name] = true
-    -- The id starts every thread and project id, so it must not contain a slash.
-    local id = vim.uri_encode(name, "rfc3986"):gsub("/", "%%2f")
-    return { id = id, name = name, url = e.url }
+    -- The id starts every thread and project id, so it must not contain a slash. A machine with an address gets part
+    -- of it too: another address under the same name is another machine, and its threads must not take their place.
+    -- Tokens are named by `file`, the name alone, so a changed address needs no new pairing.
+    local file = vim.uri_encode(name, "rfc3986"):gsub("/", "%%2f")
+    local id = e.url and file .. "@" .. vim.fn.sha256(e.url):sub(1, 8) or file
+    return { id = id, file = file, name = name, url = e.url }
   end, list)
 end
 
