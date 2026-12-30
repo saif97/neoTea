@@ -71,8 +71,24 @@ local function request_text(text)
   return table.concat(out)
 end
 
+local function answer_text(q, value)
+  if value == nil then return end
+  local values = type(value) == "table" and value or { value }
+  if #values == 0 and q.multiSelect and not q.required then return "None selected" end
+  local labels = {}
+  for _, v in ipairs(values) do
+    local label = v
+    for _, o in ipairs(q.options) do
+      if o.value == v then label = o.label; break end
+    end
+    table.insert(labels, request_text(label))
+  end
+  return table.concat(labels, ", ")
+end
+
 local function card(item, request, provider)
   local pending = request and request.status == "pending"
+  if request and (request.responseCapability or {}).type == "not_resumable" then pending = false end
   if not request then pending = item.status == "pending" or item.status == "waiting" end
   local entry = { id = item.id, request_id = item.requestId, pending = pending }
   if item.type == "approval_request" then
@@ -86,6 +102,7 @@ local function card(item, request, provider)
     if not pending then
       entry.outcome = (request and request.status == "resolved" or item.questionAnswer) and "answered" or "closed"
     end
+    local answers = (item.questionAnswer or {}).answers or (request or {}).answers or {}
     for _, q in ipairs(item.questions) do
       local options = {}
       for _, o in ipairs(q.options) do
@@ -96,7 +113,8 @@ local function card(item, request, provider)
       end
       table.insert(entry.questions, {
         id = q.id, text = request_text(q.question), header = request_text(q.header), options = options,
-        multiple = q.multiSelect == true,
+        multiple = q.multiSelect == true, required = q.required, custom = q.allowCustomAnswer ~= false,
+        minimum = q.minSelections, maximum = q.maxSelections, answer = answer_text(q, answers[q.id]),
       })
     end
   end
@@ -199,10 +217,13 @@ local function sign_off(turn, item)
 end
 
 -- Async notifications and reasoning do not separate a steer from its answer.
-local function retained_replies(items)
-  local state, keep, stops = {}, {}, {}
+local function retained_replies(items, requests)
+  local state, keep, stops, answered = {}, {}, {}, {}
   for _, item in ipairs(items) do
     local r = type(item) == "table" and type(item.id) == "string" and item.runId
+    local question = type(item) == "table" and item.type == "user_input_request" and type(item.requestId) == "string"
+      and (item.questionAnswer or (requests[item.requestId] or {}).answers)
+    if question then answered["async-answer:" .. item.requestId] = true end
     if type(r) == "string" and type(item.type) == "string" and item.type ~= "reasoning"
       and item.delivery ~= "async" and not blank(item) then
       local turn = state[r] or {}
@@ -215,7 +236,7 @@ local function retained_replies(items)
         turn.final, turn.previous, turn.paused, turn.awaiting = item.id, item, false, false
       else
         turn.candidate, turn.awaiting = nil, false
-        if item.type == "user_input_request" and item.questionAnswer and turn.previous
+        if question and turn.previous
           and turn.previous.phase ~= "commentary" then keep[turn.previous.id] = true end
         if steer(item) then
           local reply = turn.previous
@@ -249,15 +270,16 @@ local function retained_replies(items)
     if turn.final then keep[turn.final] = true end
     if turn.retain then keep[turn.retain] = true end
   end
-  return keep, stops
+  return keep, stops, answered
 end
 
 function M.build(items, runs, requests, provider, attempts)
   local entries, folds, starts, split = {}, {}, {}, {}
   local now = os.time()
-  local keep, stops = retained_replies(items)
+  local keep, stops, answered = retained_replies(items, requests)
   local function append(item)
     local t, id, run_id = item.type, item.id, item.runId
+    if t == "user_message" and answered[item.messageId] then return end
     local run = runs[run_id] or missing_run
     if not visible(item, run, attempts, stops) then return end
     local running = active[run.status] == true

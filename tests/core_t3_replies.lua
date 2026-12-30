@@ -24,7 +24,7 @@ end
 local work = { type = "command_execution", input = "ls" }
 local reasoning = { type = "reasoning" }
 local steer = { type = "user_message", inputIntent = "steer" }
-local question = { type = "user_input_request", questions = {}, questionAnswer = { answers = {} } }
+local question = { type = "user_input_request", requestId = "q", questions = {}, questionAnswer = { answers = {} } }
 local watch = { type = "dynamic_tool", toolName = "mcp__t3-code__watch_pull_request" }
 local answer = "Closed #25391, #24213, and #16016 as fixed, plus #16252 since it no longer occurs, each with a reason comment; #25623 was already closed, and #25632 is now updated with main merged in at 0a511f7."
 local final = reply("final", "Watching #25632.")

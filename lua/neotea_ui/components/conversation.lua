@@ -165,7 +165,11 @@ local function question(e, width, ctx)
       for i, o in ipairs(q.options) do
         option(o.label, pick.chosen[i], { "pick", e.id, q.id, i }, o.description, o.display_value)
       end
-      option(pick.other or "Something else…", pick.other ~= nil, { "pick_other", e.id, q.id })
+      if q.custom ~= false then
+        option(pick.other or "Something else…", pick.other ~= nil, { "pick_other", e.id, q.id })
+      end
+    elseif q.answer then
+      vim.list_extend(rows, literal(q.answer, "NeoteaBright", inner))
     end
   end
   rows[#rows + 1] = {}

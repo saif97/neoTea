@@ -243,14 +243,27 @@ function A.respond(ui, id, decision)
 end
 
 function A.answer(ui, id)
-  local e, thread, answers = confirmed(ui, id), ui.state.id, {}
+  local e, thread, answers = confirmed(ui, id), ui.state.id, vim.empty_dict()
   if not e then return end
   for _, q in ipairs(e.questions) do
     local pick, values = screen.picks(ui.state, id, q.id), {}
     for i, o in ipairs(q.options) do if pick.chosen[i] then values[#values + 1] = o.value end end
-    if pick.other then values[#values + 1] = pick.other end
-    if #values == 0 then return notify("Answer every question first.") end
-    answers[q.id] = q.multiple and values or values[1]
+    local other = q.custom ~= false and pick.other or nil
+    if q.multiple then
+      if (#values > 0 or q.required) and q.minimum and #values < q.minimum then
+        return notify("Select at least " .. q.minimum .. " options.")
+      end
+      if q.maximum and #values > q.maximum then return notify("Select at most " .. q.maximum .. " options.") end
+      if other then values[#values + 1] = other end
+      if #values == 0 and q.required then return notify("Answer every question first.") end
+      answers[q.id] = values
+    elseif other or values[1] then
+      answers[q.id] = other or values[1]
+    elseif q.required ~= false then
+      return notify("Answer every question first.")
+    elseif #q.options == 0 then
+      answers[q.id] = ""
+    end
   end
   reply(ui, e, function(cb) server.answer(thread, e.request_id, answers, cb) end)
 end
@@ -280,7 +293,7 @@ function A.pick_other(ui, id, question)
   local S = ui.state
   local e, asked = requests.current(S, id)
   local q = question_of(e, question)
-  if not q then return screen.redraw(S) end
+  if not q or q.custom == false then return screen.redraw(S) end
   vim.ui.input({ prompt = "Your answer: ", default = screen.picks(ui.state, id, question).other }, function(text)
     if not text or ui.state ~= S then return end
     if select(2, requests.current(S, id)) ~= asked then
