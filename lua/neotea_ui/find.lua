@@ -1,11 +1,16 @@
 -- Find a thread: every thread of every machine in the user's own vim.ui.select, open ones first, settled ones after.
-local draw, layout, screen, server = require("neotea_ui.draw"), require("neotea_ui.layout"), require("neotea_ui.screen"),
+local draw, format, layout, screen, server = require("neotea_ui.draw"), require("neotea_ui.format"), require("neotea_ui.layout"), require("neotea_ui.screen"),
   require("neotea.api")
+
+-- As the thread list says it.
+local words = { working = "Working", done = "Done", needs = "Needs you", failed = "Failed", idle = "Idle" }
 
 local function label(t, several)
   local parts = { draw.line(t.title), draw.line(t.project) }
   if several and t.host then parts[#parts + 1] = draw.line(t.host) end
-  parts[#parts + 1] = t.status
+  -- What we know of a thread on a machine that is not online is old, so say the machine's state.
+  local down = screen.several() and screen.down(t)
+  parts[#parts + 1] = down and format.machine_states[down.status] or words[t.status] or t.status
   if t.settled then parts[#parts + 1] = "settled" end
   return table.concat(parts, "  ·  ")
 end
