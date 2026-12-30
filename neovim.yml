@@ -1,0 +1,16 @@
+---
+base: lua51
+globals:
+  vim:
+    any: true
+  bit:
+    any: true
+  jit:
+    any: true
+  io.stderr:
+    any: true
+  assert:
+    args:
+      - type: any
+      - type: any
+        required: false

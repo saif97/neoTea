@@ -297,3 +297,5 @@ Some components have more fields:
 ## Tests
 
 `make test` runs everything in headless Neovim. The interface tests use fake data from `tests/mock_api.lua`, so they need no server.
+
+`make lint` runs [Selene](https://github.com/Kampfkarren/selene), which you install yourself. `make hooks`, once per clone, turns on the hook that refuses commits on `main`. CI runs the tests and the linter on every pull request.

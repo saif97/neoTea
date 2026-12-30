@@ -1,0 +1,10 @@
+std = "neovim"
+
+# These fire on idioms the code uses on purpose.
+[rules]
+bad_string_escape = "allow" # LuaJIT has \u{...}
+if_same_then_else = "allow"
+mixed_table = "allow"
+multiple_statements = "allow"
+unbalanced_assignments = "allow" # local a, b = first
+shadowing = "allow"

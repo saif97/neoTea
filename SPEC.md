@@ -8,6 +8,7 @@ It must look and feel as close to the T3 web UI as a terminal allows.
 
 - **Neovim first.** Use buffers, filetypes, highlight groups, mappings, autocommands and commands that users already know how to change. T3's features come over only when they make sense here.
 - **Files, not settings screens.** Everything is configured in Lua through `setup()`.
+- **T3's settings live where T3 keeps them.** A client setting (look and behaviour) is an option in `setup()` with T3's name and default, added when someone needs another value and Neovim has no way of its own. An unknown name gives a warning. A server setting is read from that machine's server and never copied into Lua.
 - **T3's names.** An action or option that exists in T3 has the same name here: `thread.settle`, `sidebar.toggle`. Names come from `packages/contracts/src/keybindings.ts` and `settings.ts`. An action with a dot in its name is T3's. One without a dot is ours.
 - **Don't rebuild tools.** Diffs, pickers, editors and terminals are the user's choice. neotea hands over the data in a standard form, such as a buffer with a filetype, `vim.ui.select` or `vim.ui.open`.
 - **Add things when they are needed.** No option or hook without a use today.
@@ -267,5 +268,7 @@ A finished run shows like the web UI: user message, one folded `work` entry, fin
 Terminals, other ways to attach (drag and drop, pasted text), worktree selection, search inside messages, image rendering, HTML renders, HTTPS, DPoP, T3 Connect, SSH, LAN addresses.
 
 ## Tests
+
+`make lint` runs [Selene](https://github.com/Kampfkarren/selene). CI runs it and the tests on every pull request.
 
 `make test` runs headless Neovim with no plugins. It covers WebSocket framing, item-to-entry mapping from recorded and redacted fixtures, several machines, pairing and reconnecting against `tests/server.lua` (also attachments, with uploads counted but never kept), and UI rendering against `tests/mock_api.lua`.

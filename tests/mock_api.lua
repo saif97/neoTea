@@ -580,11 +580,11 @@ local function attachment(id, path)
     state = M.attach_state or "ready", progress = (M.attach_state or "ready") == "ready" and 1 or 0 }
 end
 
-function M.attach(id, path, current, cb)
+function M.attach(id, path, _, cb)
   call("attach", { id, path }, cb, function() return attachment(id, path) end, id)
 end
 
-function M.attach_clipboard(id, current, cb)
+function M.attach_clipboard(id, _, cb)
   call("attach_clipboard", { id }, cb, function() return attachment(id, "/tmp/clipboard.png") end, id)
 end
 
