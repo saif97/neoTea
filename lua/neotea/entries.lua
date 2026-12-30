@@ -94,9 +94,22 @@ local function card(item, request, provider)
   if item.type == "approval_request" then
     local title = (provider or "The agent") .. " wants to " .. (actions[item.requestKind] or "continue")
     entry.kind, entry.title = "approval", request_text(item.title or title)
-    entry.detail = request_text(item.prompt ~= "" and item.prompt or item.reason)
+    entry.detail = request_text(item.prompt)
+    local notes = {}
+    if item.appName then table.insert(notes, "App: " .. item.appName) end
+    if item.reason then table.insert(notes, "Reason: " .. item.reason) end
+    if item.fullAccessOverride then
+      table.insert(notes, "Full access override: " .. item.fullAccessOverride:gsub("_", " "))
+    end
+    for _, option in ipairs(item.options or {}) do
+      if option.warning then table.insert(notes, option.label .. ": " .. option.warning) end
+    end
+    if #notes > 0 then entry.notes = request_text(table.concat(notes, "\n")) end
     entry.command = item.requestKind == "command"
-    if not pending then entry.outcome = outcomes[request and request.decision] or "closed" end
+    if not pending then
+      entry.outcome = outcomes[request and request.decision]
+        or (not request and item.status == "completed" and "approved" or "closed")
+    end
   else
     entry.kind, entry.questions = "question", {}
     if not pending then

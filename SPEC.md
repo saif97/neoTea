@@ -115,7 +115,8 @@ Entry =
     { kind = "user", id, text, at, attachments = n }
   | { kind = "assistant", id, text, at, streaming }
   | { kind = "work", id, running, seconds, steps = Step[] }
-  | { kind = "approval", id, request_id, title, detail, command, pending, outcome }
+  | { kind = "approval", id, request_id, title, detail, notes, command, pending, outcome }
+      -- notes: optional lines for the app, reason, full access override and option warnings.
       -- command: detail is a shell command. outcome: "approved"|"declined"|"closed", nil while pending
   | { kind = "question", id, request_id, questions, pending, outcome }
       -- questions: { id, header, text, options = { label, description, value, display_value }[], multiple, required, custom, minimum, maximum, answer }[]

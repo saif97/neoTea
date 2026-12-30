@@ -36,3 +36,15 @@ for _, changed in ipairs({ false, true }) do
   local approval = entries.build(v.items, v.runs, v.requests)[1]
   assert(approval.pending and approval.detail == (changed and "changed" or "current"), "stale approval text")
 end
+
+-- Earlier pages can include the approval item without its runtime request.
+for _, case in ipairs({
+  { "completed", nil, "approved" }, { "cancelled", nil, "closed" },
+  { "completed", { status = "resolved", decision = "decline" }, "declined" },
+  { "completed", { status = "expired" }, "closed" },
+}) do
+  local item = command("go test")
+  item.status = case[1]
+  local approval = entries.build({ item }, {}, { request = case[2] })[1]
+  assert(approval.outcome == case[3], "historical approval " .. case[1] .. " was " .. approval.outcome)
+end

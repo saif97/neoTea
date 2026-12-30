@@ -124,6 +124,7 @@ end
 
 local function approval(e, width, ctx)
   local rows = literal(e.title, "NeoteaBold", width - 4)
+  if e.notes then vim.list_extend(rows, literal(e.notes, "NeoteaText", width - 4)) end
   rows[#rows + 1] = {}
   if (e.detail or "") ~= "" then
     -- Shown whole and exactly as sent: this is what gets approved.
