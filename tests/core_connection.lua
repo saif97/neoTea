@@ -17,6 +17,10 @@ server.shell.threads = { thread, vim.tbl_extend("force", thread, { id = "child",
 server.shell.projects = { { id = "p", title = "Demo" } }
 local function text(value) server.bounded.projection.visibleTurnItems = { { item = { id = "a", type = "user_message", text = value } } } end
 
+-- Token files from before several machines are removed, and nothing else is.
+vim.fn.mkdir(dir .. "/neotea", "p")
+local old = ("0a"):rep(32)
+for _, name in ipairs({ old, old .. ".json", old:sub(2) }) do file("/neotea/" .. name, { "old" }) end
 local api = require("neotea.api")
 local here = api.environments()[1]
 assert(#api.environments() == 1 and here.name == vim.uv.os_gethostname() and here.status == "offline" and not here.url)
@@ -35,6 +39,8 @@ api.start()
 wait("online", function() return online() and first() == "one" end)
 assert(#api.threads() == 1 and api.thread(id).project == "Demo" and api.thread(id).title == [[😀�\ud83d�]])
 assert(issued() == 1 and not vim.fn.readfile(dir .. "/issued")[1]:find("secret", 1, true))
+assert(not vim.uv.fs_stat(dir .. "/neotea/" .. old))
+for _, name in ipairs({ old .. ".json", old:sub(2) }) do assert(vim.uv.fs_unlink(dir .. "/neotea/" .. name)) end
 local token = vim.fn.glob(dir .. "/neotea/*", false, true)
 assert(#token == 1 and vim.fn.getfperm(token[1]) == "rw-------")
 assert(vim.json.decode(vim.fn.readfile(token[1])[1]).environment == "server-1")

@@ -28,6 +28,18 @@ end
 local function token_file(env) return token_dir .. "/" .. env.id .. ".json" end
 local function read(path) return table.concat(vim.fn.readfile(path), "\n") end
 
+-- Epoch seconds that os.date can show, or nil.
+local function time(value)
+  return type(value) == "number" and value > 0 and value < 1e11 and value or nil
+end
+
+-- Until December 2026 the files held a bare token and were named by a hash. Those tokens work for 30 days.
+local function delete_old_tokens()
+  for name in vim.fs.dir(token_dir) do
+    if #name == 64 and name:find("^%x+$") then uv.fs_unlink(token_dir .. "/" .. name) end
+  end
+end
+
 local function load(env)
   local ok, saved = pcall(function() return decode(read(token_file(env))) end)
   if ok and type(saved.environment) == "string" and type(saved.token) == "string" and saved.token:match("^[%w%p]+$") then
@@ -63,10 +75,11 @@ local function reach(url, scope, cb)
     if err then return cb(err) end
     local function try(i)
       http.request(peers[i], "/.well-known/t3/environment", { scope = scope }, function(failed, status, body)
-        if failed and peers[i + 1] then return try(i + 1) end
+        local ok, server = pcall(decode, body or "")
+        local t3 = status == 200 and ok and type(server.environmentId) == "string"
+        if not t3 and peers[i + 1] then return try(i + 1) end
         if failed or status ~= 200 then return cb(failed or "T3 HTTP error " .. status) end
-        local ok, server = pcall(decode, body)
-        if not ok or type(server.environmentId) ~= "string" then return cb("This is not a T3 server") end
+        if not t3 then return cb("This is not a T3 server") end
         if server.orchestrationProtocolVersion ~= 2 then return cb("Its T3 version does not fit this neotea (expected protocol 2)") end
         cb(nil, peers[i], server.environmentId)
       end)
@@ -159,7 +172,7 @@ local function open(env, ready, online, lost)
   end
 
   -- The server has shown that it is the one this token is for.
-  local function enter(peer)
+  local function enter(peer, id)
     function s.get(path, cb)
       http.request(peer, "/api/orchestration/" .. path, { scope = scope, token = token }, guard(function(err, status, body)
         if status == 401 then return rejected() end
@@ -179,6 +192,7 @@ local function open(env, ready, online, lost)
       socket = sock
       s.get("shell", function(e, snapshot)
         if e then return fail(e) end
+        s.server = id
         ready(s, snapshot)
         if not alive then return end
         fresh, online_at = false, uv.now()
@@ -215,7 +229,7 @@ local function open(env, ready, online, lost)
     local saved, url, id = load(env), env.url, nil
     if url then
       if not saved then return fail("Not paired. Run t3 pair on that machine, then :NeoteaPair here", true) end
-      id, env.expires_at = saved.environment, tonumber(saved.expires_at)
+      id, env.expires_at = saved.environment, time(saved.expires_at)
     else
       url, id = this_machine()
       if not url then return fail("Start T3 on this machine") end
@@ -230,7 +244,7 @@ local function open(env, ready, online, lost)
       end
       local function go(value)
         token = value
-        enter(peer)
+        enter(peer, id)
       end
       if saved then go(saved.token) else new_token(id, go) end
     end))
@@ -241,6 +255,7 @@ end
 ---------------------------------------------------------------- the module
 -- Keeps one environment connected. `status(name, message)`, `ready(session, snapshot)`.
 function M.new(env, status, ready)
+  delete_old_tokens()
   local session, retry, delay
   local function connect()
     retry = nil
@@ -303,9 +318,8 @@ function M.pair(env, link, cb)
       for _, name in ipairs(scopes) do
         if not vim.list_contains(vim.split(got.scope, " "), name) then return "The link must allow " .. table.concat(scopes, " and ") end
       end
-      local expires_at = os.time() + got.expires_in
-      if not save(env, { environment = id, token = got.access_token, expires_at = expires_at }) then return "Cannot store T3 token" end
-      env.expires_at = expires_at
+      local saved = { environment = id, token = got.access_token, expires_at = os.time() + got.expires_in }
+      if not save(env, saved) then return "Cannot store T3 token" end
       vim.schedule(cb)
     end))
   end))
