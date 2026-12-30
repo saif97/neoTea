@@ -155,7 +155,7 @@ local function context(S, name, extra)
     width = win and api.nvim_win_get_width(win), height = win and api.nvim_win_get_height(win),
     pad = S.pad, text_width = S.text_width, compact = S.compact,
     focused = win == api.nvim_get_current_win(), hover = S.hover, show_working = S.show_working, show_settled = S.show_settled,
-    draft_empty = layout.is_empty(S.buf.input), cache = S.cache, strip = S.strip,
+    draft_empty = layout.is_empty(S.buf.input), cache = S.cache, strip = S.strip, below = S.below or 0,
     attachments = drafts.attachments(S.id or ""),
     stats = known.machine or {}, limits = known.limits or {}, changes = known.changes or thread and thread.changes,
     parent = thread and thread.parent and server.thread(thread.parent),
@@ -203,6 +203,28 @@ end
 
 local drawers = {}
 
+-- After the conversation was drawn or scrolled: leave no empty rows below its end, and count the rows
+-- hidden there. Returns whether the count changed, for the composer to show.
+local function fit(S)
+  local win, count = S.win.conversation, api.nvim_buf_line_count(S.buf.conversation)
+  local info = vim.fn.getwininfo(win)[1]
+  local last = math.max(1, count - info.height + 1)
+  local top = math.min(info.topline, last)
+  if top ~= info.topline then api.nvim_win_call(win, function() vim.fn.winrestview({ topline = top }) end) end
+  local changed = S.below ~= last - top
+  S.below = last - top
+  return changed
+end
+
+-- The conversation scrolled by `lines`. The wheel can reach the end without taking the cursor there, so the next
+-- draw follows from here too. Not from a request: the cursor says which one a key is for.
+function M.scrolled(S, lines)
+  if not layout.valid(S, "conversation") then return end
+  if fit(S) then M.draw(S, "composer") end
+  local row = (S.rows.conversation or {})[api.nvim_win_get_cursor(S.win.conversation)[1]]
+  if S.below > 0 then S.follow = false elseif lines > 0 and row and not S.shown[row.key] then S.follow = true end
+end
+
 function drawers.conversation(S, ctx)
   local win, buf = S.win.conversation, S.buf.conversation
   local bar = draw.statusline(hook(S, "conversation", "title", ctx))
@@ -215,8 +237,10 @@ function drawers.conversation(S, ctx)
   local follow = S.follow or api.nvim_win_get_cursor(win)[1] >= api.nvim_buf_line_count(buf)
   S.follow = false
   refresh(S, "conversation", rows, follow)
+  local changed = fit(S)
   S.placed = api.nvim_win_get_cursor(win)
   requests.place(S)
+  if changed then M.draw(S, "composer") end
 end
 
 function drawers.composer(S, ctx)

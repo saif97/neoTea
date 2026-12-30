@@ -60,8 +60,8 @@ function M:click(name, text, between)
   if between then self:lua(between) end
   self:mouse("release", at)
 end
-function M:mouse(action, at)
-  vim.rpcrequest(self.chan, "nvim_input_mouse", "left", action, "", 0, at[1], at[2])
+function M:mouse(action, at, button)
+  vim.rpcrequest(self.chan, "nvim_input_mouse", button or "left", action, "", 0, at[1], at[2])
   self:settle(30)
 end
 function M:text(name)

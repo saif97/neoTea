@@ -302,7 +302,7 @@ Some components have more fields:
 
 - `card` and `help`: `width`.
 - `conversation`: `title(ctx)` returns the segments of the top bar.
-- `composer`: `placeholder(ctx)` returns the hint text. `layout(ctx)` returns the frame's height and where the message box sits in it, and makes room for `ctx.strip` rows of attachments above the box. `ctx.attachments` lists them.
+- `composer`: `placeholder(ctx)` returns the hint text. `layout(ctx)` returns the frame's height and where the message box sits in it, and makes room for `ctx.strip` rows of attachments above the box. `ctx.attachments` lists them. `ctx.below` is how many lines of the conversation are hidden below its window.
 
 ## Tests
 

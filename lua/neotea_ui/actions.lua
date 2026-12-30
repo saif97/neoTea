@@ -92,6 +92,12 @@ A["threadPanel.toggle"] = function(ui)
   screen.relayout(ui.state)
 end
 
+-- Back to the end of the conversation.
+function A.latest(ui)
+  ui.state.follow = true
+  screen.draw(ui.state, "conversation")
+end
+
 function A.help(ui) screen.popup(ui.state, "help", function(buf) keys.map(buf, "p", ui.state.config.keys, ui) end) end
 
 ---------------------------------------------------------------- thread list
@@ -265,6 +271,7 @@ A["composer.mode"] = function(ui) choose(ui, "mode") end
 -- For a step, `entry` is the entry that owns it.
 function A.fold(ui, id, open, entry, step)
   requests.of(ui.state, "folds", ui.state.id)[id] = open
+  ui.state.follow = false
   if open then screen.retry(ui.state, step) end
   ui.state.cache[entry or id] = nil
   screen.redraw(ui.state)

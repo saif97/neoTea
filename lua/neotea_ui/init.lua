@@ -120,7 +120,12 @@ local function autocmds(S)
   on({ "VimResized", "WinResized" }, later(function() screen.relayout(S) end))
   -- Entering the tab is also how opening it again arrives. Another Neovim may have paired a machine meanwhile.
   on("TabEnter", later(function() server.refresh() open_first() screen.relayout(S) end))
-  on("WinScrolled", function() if screen.on_screen(S) then requests.look(S) end end)
+  on("WinScrolled", function()
+    if not screen.on_screen(S) then return end
+    local moved = vim.v.event[tostring(S.win.conversation)]
+    if moved then screen.scrolled(S, moved.topline) end
+    requests.look(S)
+  end)
   on("ColorScheme", function() highlights.apply(S.config.highlights) end)
   on({ "TextChanged", "TextChangedI" }, function(e) if e.buf == S.buf.input then screen.draw(S, "composer") end end)
   on({ "CompleteDone", "InsertLeave", "BufLeave" }, function(e)
@@ -145,7 +150,9 @@ local function autocmds(S)
   end, S.buf.sidebar)
   on("CursorMoved", function()
     if api.nvim_get_current_win() ~= S.win.conversation then return end
-    if not vim.deep_equal(S.placed, api.nvim_win_get_cursor(0)) then requests.moved(S) end
+    if vim.deep_equal(S.placed, api.nvim_win_get_cursor(0)) then return end
+    S.follow = false
+    requests.moved(S)
   end, S.buf.conversation)
   on("WinEnter", function()
     if S.busy or not screen.on_screen(S) then return end
