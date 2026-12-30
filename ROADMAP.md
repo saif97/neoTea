@@ -6,6 +6,17 @@ neotea aims for T3 Code's everyday features, done the Neovim way. It does not co
 
 Live threads, streaming, send and steer, stop, approve and decline, questions, new thread, settle, earlier messages, step output, send a selection, thread diff.
 
+## Now: several machines
+
+Essential for daily use, and it changes the core, so it comes before other features.
+
+- Connect to several T3 environments at once, each with its own token and status. One going offline doesn't affect the others.
+- One thread list for all of them, showing each thread's machine, with a way to show only one.
+- Everything on a thread goes to the machine it lives on. A new thread asks which machine and project.
+- Machines are listed in `setup()`. Pair once with a link from `t3 pair`.
+- Reach them over Tailscale. Plain HTTP is allowed only on this machine and on tailnet addresses, because Tailscale encrypts the traffic.
+- Not now: T3 Connect, SSH, LAN and public HTTPS.
+
 ## Next: daily use
 
 1. **Find a thread**: through `vim.ui.select`, so it uses the picker the user already has.
@@ -26,7 +37,7 @@ Live threads, streaming, send and steer, stop, approve and decline, questions, n
 
 ## Later
 
-Pin, snooze, rename and archive threads. Side chats and subagents. Search inside messages. Images in the terminal. Remote servers over HTTPS.
+Pin, snooze, rename and archive threads. Side chats and subagents. Search inside messages. Images in the terminal.
 
 ## Left to the web app
 
