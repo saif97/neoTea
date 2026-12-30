@@ -1,3 +1,4 @@
+-- Every action, its default keys and where they apply.
 local M = {}
 
 -- A name with a dot is T3's own, from its keybindings.ts. The others are ours.

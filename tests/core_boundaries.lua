@@ -1,12 +1,13 @@
 local function read(path) return table.concat(vim.fn.readfile(path), "\n") end
 
+-- Each module may require only those before it in its list. Its first comment says what it does.
 local core = { "config", "ws", "http", "entries", "connection", "models", "threads", "view", "cache", "attachments", "api" }
 local ui = { "draw", "highlights", "keys", "format", "markdown", "layout", "components",
   "drafts", "requests", "details", "screen", "find", "queue", "completion", "actions", "init" }
 local function rank(order, name)
   if name:match("^components%.") then name = "components" end
   for i, module in ipairs(order) do if module == name then return i end end
-  error("Module missing from SPEC.md map: " .. name)
+  error("Add this module to the order above: " .. name)
 end
 
 for _, dir in ipairs({ "neotea", "neotea_ui" }) do

@@ -1,3 +1,4 @@
+-- T3 items to entries and steps. No I/O.
 local M = {}
 local active = { preparing = true, queued = true, starting = true, running = true, waiting = true }
 M.active = active

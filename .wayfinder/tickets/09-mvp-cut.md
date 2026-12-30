@@ -12,4 +12,4 @@ If forking or building: inventory the web client's features and pick the MVP set
 
 ## Resolution
 
-Read, live updates, send, stop, approve, answer, new thread, settle, send selection, diff. See [SPEC.md](../../SPEC.md).
+Read, live updates, send, stop, approve, answer, new thread, settle, send selection, diff. See [SPEC.md](https://github.com/saif97/neoTea/blob/c996ab0/SPEC.md).

@@ -12,4 +12,4 @@ If forking or building: pure Lua over WebSocket, or a helper process (Rust/TS) t
 
 ## Resolution
 
-Plain Lua over the same HTTP and WebSocket API as T3's apps. Core and interface live in separate directories. See [SPEC.md](../../SPEC.md).
+Plain Lua over the same HTTP and WebSocket API as T3's apps. Core and interface live in separate directories. See [SPEC.md](https://github.com/saif97/neoTea/blob/c996ab0/SPEC.md).

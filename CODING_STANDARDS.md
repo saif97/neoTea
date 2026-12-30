@@ -1,6 +1,17 @@
 # Coding standards
 
-For reviewers. Each rule comes from a bug that a review found here. `make lint` and `tests/core_boundaries.lua` cover the mechanical rules, and [SPEC.md](SPEC.md) holds the principles.
+`make lint` and `tests/core_boundaries.lua` cover the mechanical rules.
+
+## Principles
+
+- **As close to T3's web client as a terminal allows**, for personal use first.
+- **Neovim first.** Use buffers, filetypes, highlight groups, mappings, autocommands and commands that users already know how to change.
+- **Hand over, don't rebuild.** Diffs, pickers, editors and terminals are the user's choice. Give them the data in a standard form: a buffer with a filetype, `vim.ui.select`, `vim.ui.open`.
+- **Files, not settings screens.** A client setting is an option in `setup()` with T3's name and default. A server setting is read from that machine's server and never copied into Lua.
+- **T3's names.** An action or option that exists in T3 has the same name here, from `packages/contracts/src/keybindings.ts` and `settings.ts`. An action with a dot in its name is T3's. One without is ours.
+- **Add things when they are needed.** No option or hook without a use today.
+
+Most of the rules below come from bugs that reviews found here.
 
 ## Approvals
 
@@ -18,6 +29,18 @@ For reviewers. Each rule comes from a bug that a review found here. `make lint` 
 - **Callbacks cannot break the connection.** A callback that raises never stops a reconnect or another callback.
 - **Commit state last.** Parse first, then move cursors and sequence numbers, so a failed parse cannot mark data as seen.
 
+## Secrets
+
+- **Tokens and pairing links stay hidden.** Never in argv, a log, a message, an error or the command history.
+- **Server text is untrusted.** Strip control characters before drawing it, and never evaluate it.
+
+## The interface
+
+- **Leave the user's Neovim alone.** No change to global options, colours or windows outside neotea's tab. Closing the tab restores everything.
+- **A redraw moves nothing.** Cursor, scroll position, selection, folds and draft stay. The view follows the end only if the cursor is there.
+- **Streaming stays smooth** in a thread with 300 entries: throttle redraws and cache drawn entries.
+- **Act on what was on screen.** A choice made in a picker goes to the thread and machine that were open when it appeared, or nowhere.
+
 ## Failures
 
 - **Say so.** The user sees that something failed or is out of date. A saved copy never passes for current data.
@@ -25,7 +48,7 @@ For reviewers. Each rule comes from a bug that a review found here. `make lint` 
 ## Design
 
 - **One owner per rule.** A decision such as "which threads are visible" is made in one module, and the others read the result. Components receive resolved values, since users replace them.
-- **T3's behaviour is the reference.** Where neotea differs on purpose, the difference is written in `SPEC.md` or `tests/T3.md`.
+- **T3's behaviour is the reference.** Where neotea differs on purpose, the difference is written in `tests/T3.md`, or in an ADR if it was a hard choice.
 
 ## Tests
 

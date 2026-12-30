@@ -27,7 +27,7 @@ A decision to **adopt, fork, or build** a Neovim client for T3 Code's server. If
 - [Adopt, fork, or build](tickets/07-adopt-fork-build.md): build. t3code.nvim has no license file and its UI fell short.
 - [Client architecture](tickets/08-client-architecture.md): plain Lua over T3's own HTTP and WebSocket API. `lua/neotea/` is the plugin, `lua/neotea_ui/` is the replaceable interface.
 - [Thread UX](tickets/10-thread-ux.md): the user approved the prototype's look, and `lua/neotea_ui/` replaced it.
-- [MVP cut](tickets/09-mvp-cut.md): see [SPEC.md](../SPEC.md).
+- [MVP cut](tickets/09-mvp-cut.md): see [SPEC.md](https://github.com/saif97/neoTea/blob/c996ab0/SPEC.md).
 
 ## Not yet specified
 

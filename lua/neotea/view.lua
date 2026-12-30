@@ -1,3 +1,4 @@
+-- One thread's snapshot, events and history pages to its content. No I/O.
 local entries = require("neotea.entries")
 local M = {}
 
