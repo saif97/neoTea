@@ -6,8 +6,12 @@ A Neovim client for T3 Code in plain Lua. [SPEC.md](SPEC.md) is the contract: re
 
 - **One worktree per task.** Before the first edit, create a branch from `origin/main` in its own worktree. The main checkout stays clean: other agents and the user share it. Each agent that edits files gets its own worktree.
 - **Merge through a pull request.** The user decides when it merges.
-- **Run `make test` and `make lint`** before you call work done. Run `make hooks` once per clone.
+- **Run `make test` and `make lint`** before you open or update a pull request, and put the result in its description. There is no CI, so this is the only check. Run `make hooks` once per clone.
 - **Build what was asked.** Put other ideas in your reply, or in an issue if the user agrees.
+
+## Closing an issue
+
+To work on an issue, run the `/close-issue` skill and every skill it calls (`/grilling`, `/tdd`, `/code-review`, `/simplify`). The integration base is `main`.
 
 ## Testing against T3
 

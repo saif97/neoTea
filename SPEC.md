@@ -269,6 +269,6 @@ Terminals, other ways to attach (drag and drop, pasted text), worktree selection
 
 ## Tests
 
-`make lint` runs [Selene](https://github.com/Kampfkarren/selene). CI runs it and the tests on every pull request.
+`make lint` runs [Selene](https://github.com/Kampfkarren/selene).
 
 `make test` runs headless Neovim with no plugins. It covers WebSocket framing, item-to-entry mapping from recorded and redacted fixtures, several machines, pairing and reconnecting against `tests/server.lua` (also attachments, with uploads counted but never kept), and UI rendering against `tests/mock_api.lua`.
