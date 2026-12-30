@@ -135,18 +135,18 @@ local function launch(on, opts)
   return e, id, launched
 end
 local models_a = select(2, call(api.options, project.a, {})).models
-local e2, id, args = launch("a", {})
+local e2, _, args = launch("a", {})
 assert(not e2, e2)
 check("without a choice, as before", { args.modelSelection, args.runtimeMode }, { { instanceId = "claudeAgent", model = "opus" }, "full-access" })
-e2, id, args = launch("a", { model = id_of(models_a, "GPT"), effort = "xhigh", mode = "approval-required" })
+e2, _, args = launch("a", { model = id_of(models_a, "GPT"), effort = "xhigh", mode = "approval-required" })
 assert(not e2, e2)
 check("with a choice", { args.modelSelection, args.runtimeMode }, { { instanceId = "codex", model = "gpt",
   options = { { id = "effort", value = "xhigh" } } }, "approval-required" })
-e2, id, args = launch("a", { mode = "auto" })
+e2, _, args = launch("a", { mode = "auto" })
 check("only the mode", { args.modelSelection, args.runtimeMode }, { { instanceId = "claudeAgent", model = "opus" }, "auto" })
-e2, id, args = launch("b", { model = id_of(models_a, "Opus") })
+e2, _, args = launch("b", { model = id_of(models_a, "Opus") })
 check("a model of the other machine is refused, and nothing is launched", { e2, args }, { "This model is not available on that machine", nil })
-e2, id, args = launch("a", { effort = "xhigh" })
+e2, _, args = launch("a", { effort = "xhigh" })
 check("an effort the default model has not", { e2, args }, { "Opus has no such effort", nil })
 check("the options of a new thread mark nothing", #vim.tbl_filter(function(m) return m.current end,
   select(2, call(api.options, project.a, {})).models), 0)
