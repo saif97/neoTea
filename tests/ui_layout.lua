@@ -106,7 +106,7 @@ n:stop()
 n = t.start(200, 56)
 n:open()
 for size, wanted in pairs({ [19.5] = "9.8 / 19.5 GB", [256] = "128 / 256 GB", [2048] = "1.0 / 2.0 TB" }) do
-  n:lua("local total = ... * 2 ^ 30 ui.state.stats = { disk = { used = total / 2, total = total } } screen.draw(ui.state, 'card')", size)
+  n:lua("local total = ... * 2 ^ 30 ui.state.details.machine = { disk = { used = total / 2, total = total } } screen.draw(ui.state, 'card')", size)
   local row = n:text("card"):match("Disk[^\n]*")
   t.check(row:find(wanted, 1, true) and select(2, row:gsub("━", "")) == 11, "disk of " .. size .. " GB: " .. row)
 end

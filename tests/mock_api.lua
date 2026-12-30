@@ -616,6 +616,16 @@ index 0000000..3333333
 @@ -0,0 +1 @@
 +Hello
 ]]
+-- What the info card asks for. A test sets these to change the answers.
+M.load = { cpu = 0.25, memory = { used = 2 ^ 30, total = 8 * 2 ^ 30 }, disk = { used = 10 * 2 ^ 30, total = 20 * 2 ^ 30 } }
+M.left, M.against = {}, nil
+function M.machine(id, cb) call("machine", { id }, cb, function() return M.load end, id) end
+function M.limits(id, cb) call("limits", { id }, cb, function() return M.left end, id) end
+function M.changes(id, cb, patch)
+  call("changes", { id, patch }, cb, function()
+    return M.against and vim.tbl_extend("force", M.against, { patch = patch and M.patch or nil })
+  end, id)
+end
 function M.diff(id, cb) call("diff", { id }, cb, function() return find(id).changes and M.patch or "" end, id) end
 
 return M

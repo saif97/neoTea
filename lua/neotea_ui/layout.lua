@@ -137,7 +137,7 @@ local function apply(S, composer)
   ensure(S, "card", card, {
     relative = "win", win = conv, row = 1, col = width - card_width - 4, width = math.max(1, card_width),
     height = M.valid(S, "card") and api.nvim_win_get_height(S.win.card) or 1,
-    border = "rounded", style = "minimal", focusable = false, zindex = 20,
+    border = "rounded", style = "minimal", focusable = false, mouse = true, zindex = 20,
   })
 
   measure(S)

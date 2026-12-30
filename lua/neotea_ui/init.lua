@@ -1,8 +1,7 @@
 -- The interface. Reads and acts only through require("neotea.api").
 local api, fn = vim.api, vim.fn
 local config, server = require("neotea.config"), require("neotea.api")
-local draw, highlights, keys, stats = require("neotea_ui.draw"), require("neotea_ui.highlights"), require("neotea_ui.keys"),
-  require("neotea_ui.stats")
+local draw, highlights, keys = require("neotea_ui.draw"), require("neotea_ui.highlights"), require("neotea_ui.keys")
 local format, layout, drafts = require("neotea_ui.format"), require("neotea_ui.layout"), require("neotea_ui.drafts")
 local requests, screen, actions = require("neotea_ui.requests"), require("neotea_ui.screen"), require("neotea_ui.actions")
 local M = { state = nil }
@@ -47,7 +46,7 @@ end
 function M.run(act)
   if not act or not M.state then return end
   if type(act) == "function" then return act() end
-  actions[act[1]](M, unpack(act, 2))
+  return actions[act[1]](M, unpack(act, 2))
 end
 
 -- For mappings. A buffer of ours shown in some other window does nothing.
@@ -55,7 +54,7 @@ function M.key(buf, action)
   local S = M.state
   if not screen.on_screen(S) then return end
   local name = layout.name_of(S, api.nvim_get_current_win())
-  if name and (name ~= "input" or buf == S.buf.input) then M.run({ action }) end
+  if name and (name ~= "input" or buf == S.buf.input) then return M.run({ action }) end
 end
 
 ---------------------------------------------------------------- the open thread
@@ -192,8 +191,6 @@ local function start(S)
     keys.map(S.buf[name], area, S.config.keys, M)
   end
   S.buf.input = drafts.get("")
-  local home = vim.uv.os_homedir()
-  S.stats = stats.read(home)
   layout.open_tab(S)
   layout.close_leftover(S)
   autocmds(S)
@@ -215,7 +212,6 @@ local function start(S)
     -- A float can come and go without a redraw, scroll or key press.
     requests.look(S)
     if ticks % 5 == 1 then
-      S.stats = stats.read(home)
       screen.draw(S, "card")
       screen.draw(S, "sidebar")
     end

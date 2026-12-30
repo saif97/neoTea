@@ -73,7 +73,7 @@ A thread you opened before shows at once, and then catches up. For this neotea k
 
 `gn` asks for a project when there are several. Each is labelled with its machine. When one machine is shown, only its projects are offered. Machines that are not online are left out.
 
-The info card shows CPU, memory and disk of this computer. It leaves them out for a thread on another machine.
+The info card shows CPU, memory and disk of the machine the thread runs on.
 
 With one machine, none of this shows.
 
@@ -123,6 +123,8 @@ The name in the last column is what you use to change a key. A name with a dot i
 | `gh` | Show or hide settled threads | `settled` |
 | `gp` | Load earlier messages | `earlier` |
 | `gd` | Open the thread's changes in a diff buffer | `diff.toggle` |
+| `gD` | Open all changes against the base branch, as the info card counts them | `changes` |
+| `gr` | Pick a subagent of this thread, or the thread that started it | `agents` |
 | `gs` | Show or hide the thread list | `sidebar.toggle` |
 | `gc` | Show or hide the info card | `threadPanel.toggle` |
 | `?` | Show the keys | `help` |
@@ -275,7 +277,10 @@ action  = { "open", thread_id }  -- a name from actions.lua with its arguments, 
 | `connection` | The open thread's environment, or the best connected one |
 | `width`, `height`, `focused` | The component's window. For `help`, `height` is the most that fits |
 | `pad`, `text_width` | Left margin and width of the text column |
-| `stats` | `cpu` (0 to 1), and `memory` and `disk` as `{ used, total }` in bytes |
+| `stats` | The load of the thread's machine: `cpu` (0 to 1), and `memory` and `disk` as `{ used, total }` in bytes. This and the next two are asked for only while the card shows |
+| `limits` | What is left of the provider's limits: a list of `{ name, left }`, `left` from 0 to 100 |
+| `changes` | The folder against the base branch: `{ added, removed, base }`. Without a base, what the thread's own turns changed, or nil |
+| `parent` | The thread that started this one, for a subagent |
 | `key(name)`, `keys` | The label of one key, and the list of all keys |
 | `is_open(id, default)` | Whether a fold is open. Change it with the action `{ "fold", id, true }` |
 | `body(entry, step)` | A step's `detail` and `diff`, or `loading`, or `error`. Fetches them if needed |

@@ -36,6 +36,8 @@ local list = {
   { "settled", "gh", "show or hide settled threads", "sci" },
   { "earlier", "gp", "load earlier messages", "sc" },
   { "diff.toggle", "gd", "open the thread's changes in a diff buffer", "sci" },
+  { "changes", "gD", "open all changes against the base branch", "sci" },
+  { "agents", "gr", "pick a subagent of this thread, or its parent", "sci" },
   { "sidebar.toggle", "gs", "show or hide threads", "sci" },
   { "threadPanel.toggle", "gc", "show or hide the info card", "sci" },
   { "help", "?", "show these keys", "sca" },
@@ -90,8 +92,7 @@ function M.map(buf, area, user, ui)
   for _, count in ipairs({ "", "2-", "3-", "4-" }) do
     local press = "<" .. count .. "LeftMouse>"
     map({ "n", "i", "x" }, press, function()
-      ui.key(buf, "press")
-      return press
+      return ui.key(buf, "press") or press
     end, { expr = true })
     map({ "n", "i", "x" }, "<" .. count .. "LeftRelease>", function() ui.key(buf, "click") end)
   end

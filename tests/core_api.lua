@@ -56,7 +56,7 @@ local function update(kind, payload)
 end
 local function change(r) sub["orchestration.subscribeShell"](nil, { kind = "thread.updated", location = "active", thread = r }) end
 api.start()
-assert(#api.threads() == 7 and not api.thread(id("side")) and not api.thread(id("child")) and not api.thread(id("step")))
+assert(#api.threads() == 7 and not api.thread(id("side")) and api.thread(id("child")).parent == id("t") and not api.thread(id("step")))
 assert(api.thread(id("seen")).status == "idle" and api.thread(id("unseen")).status == "failed")
 assert(api.thread(id("never")).status == "idle" and api.thread(id("done")).status == "done")
 assert(api.thread(id("auth")).status == "idle" and api.threads()[7].id == id("renamed"))

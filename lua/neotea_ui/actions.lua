@@ -55,7 +55,11 @@ local function under_mouse(ui)
   end
 end
 
-function A.press(ui) ui.state.pressed = under_mouse(ui) end
+-- Returns "" to keep Neovim from handling the click: the card has things to click, but never takes the focus.
+function A.press(ui)
+  ui.state.pressed = under_mouse(ui)
+  if fn.getmousepos().winid == ui.state.win.card then return "" end
+end
 
 function A.click(ui)
   local before, now = ui.state.pressed, under_mouse(ui)
@@ -291,22 +295,47 @@ A["thread.stop"] = function(ui)
 end
 
 -- The patch in a buffer of its own. No keys, options or colours of ours, so the user's setup for diffs applies.
-A["diff.toggle"] = function(ui)
+-- `fetch(id, cb)` gets it.
+local function show_patch(ui, fetch, none)
   local S = ui.state
   local t = screen.thread(S)
   if not t or t.new then return notify("Open a thread first.") end
-  server.diff(t.id, function(err, patch)
+  fetch(t.id, function(err, patch)
     -- Too late: the user has moved on.
     if not screen.on_screen(S) or S.id ~= t.id then return end
     if err then return notify(err) end
     if fn.mode() == "i" then return end
-    if vim.trim(patch or "") == "" then return notify("This thread has no changes.", vim.log.levels.INFO) end
+    if vim.trim(patch or "") == "" then return notify(none, vim.log.levels.INFO) end
     local buf = api.nvim_create_buf(false, true)
     vim.bo[buf].bufhidden = "wipe"
     layout.name(buf, "diff")
     api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(patch:gsub("\n$", ""), "\n", { plain = true }))
     api.nvim_open_tabpage(buf, true, {})
     vim.bo[buf].filetype = "diff"
+  end)
+end
+A["diff.toggle"] = function(ui) show_patch(ui, server.diff, "This thread has no changes.") end
+-- All that the thread's folder has against the base branch, as the card counts it.
+function A.changes(ui)
+  show_patch(ui, function(id, cb)
+    server.changes(id, function(err, changes) cb(err, changes and changes.patch) end, true)
+  end, "There are no changes against the base branch.")
+end
+
+-- The thread that started this one, and the subagents this one started.
+function A.agents(ui)
+  local S = ui.state
+  local t = S.id and server.thread(S.id)
+  local parent, items = t and t.parent and server.thread(t.parent), {}
+  if parent then items[1] = { id = parent.id, text = "↰ " .. draw.line(parent.title) } end
+  for _, a in ipairs(t and t.subagents or {}) do
+    if a.id then
+      items[#items + 1] = { id = a.id, text = (a.running and "● " or "  ") .. draw.line(a.title) .. "  " .. format.age(a.at) }
+    end
+  end
+  if #items == 0 then return notify("This thread has no subagents.", vim.log.levels.INFO) end
+  vim.ui.select(items, { prompt = "Agents", kind = "neotea_agent", format_item = function(item) return item.text end }, function(item)
+    if item and ui.state == S and screen.on_screen(S) and S.id == t.id then A.open(ui, item.id) end
   end)
 end
 

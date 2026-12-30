@@ -2,13 +2,14 @@ local draw, format = require("neotea_ui.draw"), require("neotea_ui.format")
 local M = { width = 38 }
 
 function M.render(ctx)
-  local t, stats, w = ctx.thread or {}, ctx.stats, ctx.width
+  local t, stats, changes, w = ctx.thread or {}, ctx.stats, ctx.changes, ctx.width
   local rows = {}
-  local function line(left, right)
+  local function line(left, right, act)
     table.insert(left, 1, { "  " })
     right = right or {}
     right[#right + 1] = { "  " }
     rows[#rows + 1] = draw.spread(w, left, right)
+    rows[#rows].act = act
   end
   local function group(fill)
     local before = #rows
@@ -45,9 +46,35 @@ function M.render(ctx)
   end)
   group(function()
     if t.branch then line({ { "⌥  ", "NeoteaMuted" }, { draw.line(t.branch), "NeoteaText" } }) end
-    if t.changes then
-      line({ { "±  ", "NeoteaMuted" }, { "Changes", "NeoteaText" } },
-        { { "+" .. t.changes.added, "NeoteaGreen" }, { " −" .. t.changes.removed, "NeoteaMuted" } })
+    if changes then
+      local base = changes.base and " vs " .. draw.line(changes.base) or ""
+      line({ { "±  ", "NeoteaMuted" }, { "Changes", "NeoteaText" }, { base, "NeoteaDim" } },
+        { { "+" .. changes.added, "NeoteaGreen" }, { " −" .. changes.removed, "NeoteaMuted" } },
+        { changes.base and "changes" or "diff.toggle" })
+    end
+  end)
+  group(function()
+    local running, previous = {}, 0
+    for _, a in ipairs(t.subagents or {}) do
+      if a.running then running[#running + 1] = a else previous = previous + 1 end
+    end
+    if not ctx.parent and #running + previous == 0 then return end
+    local title = "Lineage" .. (#running > 0 and " · " .. #running .. " running" or "")
+    line({ { title, "NeoteaMuted" } }, { { ctx.key("agents"), "NeoteaDim" } })
+    if ctx.parent then
+      line({ { "↰  ", "NeoteaMuted" }, { draw.line(ctx.parent.title), "NeoteaText" } }, nil, { "open", ctx.parent.id })
+    end
+    for _, a in ipairs(running) do
+      line({ { "●  ", "NeoteaBlue" }, { draw.line(a.title), "NeoteaText" } }, { { format.age(a.at), "NeoteaMuted" } },
+        a.id and { "open", a.id })
+    end
+    if previous > 0 then
+      line({ { "◌  ", "NeoteaMuted" }, { "Previous agents", "NeoteaText" } }, { { previous .. "  ›", "NeoteaMuted" } }, { "agents" })
+    end
+  end)
+  group(function()
+    for _, limit in ipairs(ctx.limits) do
+      line({ { draw.line(limit.name), "NeoteaMuted" } }, { { ("%d%% left"):format(limit.left), "NeoteaText" } })
     end
   end)
   group(function()
@@ -56,9 +83,7 @@ function M.render(ctx)
       bar("Context", c.used / c.max, format.tokens(c.used) .. " / " .. format.tokens(c.max))
     end
   end)
-  -- These are numbers of this computer, so they say nothing about a thread on another machine.
   group(function()
-    if ctx.connection and ctx.connection.url then return end
     if stats.cpu then bar("CPU", stats.cpu, ("%d%%"):format(stats.cpu * 100 + 0.5)) end
     amount("Memory", stats.memory)
     amount("Disk", stats.disk)

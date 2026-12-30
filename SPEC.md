@@ -39,11 +39,12 @@ Each module has one job and requires only modules above it in its table.
 
 | `lua/neotea_ui/` | Job |
 |---|---|
-| `draw`, `highlights`, `keys`, `stats`, `format`, `markdown` | Drawing and formatting helpers |
+| `draw`, `highlights`, `keys`, `format`, `markdown` | Drawing and formatting helpers |
 | `layout` | Windows and popups |
 | `components/*` | Context to rows. No API calls |
 | `drafts` | Message buffers and their attachments, which outlive the tab |
 | `requests` | Whether a request on screen may be answered |
+| `details` | What the info card shows that the server has to be asked for |
 | `screen` | State to a drawn screen |
 | `find` | Find a thread: all threads in `vim.ui.select` |
 | `queue` | Pick a queued message and edit it, send it early or remove it |
@@ -92,7 +93,7 @@ api.pair(environment_id, link, cb)  -- trade a link from `t3 pair` for a token, 
 api.refresh()                    -- try unpaired machines again if a token was saved since, say by another Neovim; no timers
 api.threads()                    -- Thread[] of all environments, newest activity first; no subagent, archived or deleted threads
 api.projects()                   -- { id, title, root, environment, host }[] of all environments, by title
-api.thread(id)                   -- Thread or nil
+api.thread(id)                   -- Thread or nil. Also finds subagents' threads
 api.watch(id)                    -- keep this thread's entries live; replaces the previous watch; nil stops
 api.on(event, fn)                -- returns an unsubscribe function
                                  -- "environments" (), "threads" (), "thread" (id)
@@ -110,6 +111,9 @@ api.choose(id, what, value, cb)  -- what = "model"|"effort"|"mode"; value is an 
 api.settle(id, settled, cb)
 api.step_detail(id, step_id, cb) -- result: { detail, diff }; for a step with `deferred`
 api.diff(id, cb)                 -- result: unified patch text for the whole thread
+api.machine(id, cb)              -- load of the machine of a thread or project: { cpu, memory, disk }, cpu from 0 to 1, the others { used, total } in bytes
+api.limits(id, cb)               -- what is left of its provider's limits: { name, left }[], left from 0 to 100; empty if T3 has no numbers
+api.changes(id, cb, patch)       -- its folder against the base branch, committed or not: { added, removed, base, patch }, or nil. The text only if patch is true
 api.attach(id, path, current, cb)       -- read a file for a thread, or for a project that has no thread yet. current = what the draft holds
 api.attach_clipboard(id, current, cb)   -- the same for the image on the clipboard
 api.detach(attachment)           -- take one off: stops it and deletes it on its machine
@@ -179,7 +183,10 @@ Thread = {
   provider,                                -- "claude"|"codex"|"cursor"|"other"
   pr,           -- number?
   context,      -- { used, max }?          (only while watched)
-  changes,      -- { added, removed }?     (when known)
+  changes,      -- { added, removed }?     (when known) by this thread's own turns; see api.changes for the folder
+  parent,       -- id?: the thread that started this one, for a subagent
+  subagents,    -- { key, id, title, running, at }[], running ones first, then newest. at = started, or ended. No id if its
+                -- thread is gone. (only while watched)
   loaded,       -- boolean: entries are present
   has_earlier,  -- boolean
   active_run, active_status, -- id and status of the latest active, non-queued run in the thread stream, if any
@@ -241,6 +248,8 @@ A finished run shows like the web UI: user message, one folded `work` entry, fin
 - Components: `sidebar`, `conversation`, `composer`, `card`, `help`. Each is one file returning a table. A user replacement has the same shape. Document the shape in the README.
 - Every action has a named key that the user can change. `lua/neotea_ui/keys.lua` lists them.
 - `find` (ours, `/` in the thread list, `g/` anywhere) offers every thread of every machine through `vim.ui.select` with `kind = "neotea_thread"`. Choosing one opens it, undoing a machine filter or a folded settled group if they hide it.
+- **Info card.** Asks for its machine's load every 5 seconds, the changes every 30 and when a run starts or ends, and the limits every 5 minutes, only while it is on screen. Rows without a value are left out, so no "Unavailable". Changes counts the folder against the base branch, as T3 does, and the thread's own turns where there is none.
+- **Subagents** show in the card under Lineage, the running ones by name. `agents` (ours, `gr`) offers them and the parent thread through `vim.ui.select` with `kind = "neotea_agent"`. `changes` (ours, `gD`) opens what Changes counts, and `diff.toggle` only what the thread's turns did.
 - Working threads go into a Working fold above Settled, closed at first, as in T3. A thread that finishes, fails or needs you comes back to the list. The open thread shows even when the fold is closed. `working` (ours, `gw`) opens and closes it. A thread on a machine that is not online stays in the list, because its state is unknown.
 - `queue` (`Ctrl-s`) leaves a follow-up with T3. It stays out of the conversation until it starts. `queued` (`gq` or a click on the count) offers removal and, for `editable` items, editing in a separate buffer. Start is available when idle. Starting a paused message resumes the whole queue. Steering requires an active run that isn't waiting and an item without `own_turn`.
 - Before a queue action, verify the same UI, thread and environment are on screen and connected. Edit and remove require the selected item to be unchanged and still queued. Start and steer require the entire queue, `queue_held` and `active_run` to match the picker snapshot and `active_status` to be different from `waiting`.

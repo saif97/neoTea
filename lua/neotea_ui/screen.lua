@@ -1,7 +1,8 @@
 -- State to a drawn screen. `S` is the state of one open neotea, made by open() in init.lua.
 local api = vim.api
 local draw, keys, layout = require("neotea_ui.draw"), require("neotea_ui.keys"), require("neotea_ui.layout")
-local drafts, requests, server = require("neotea_ui.drafts"), require("neotea_ui.requests"), require("neotea.api")
+local details, drafts, requests = require("neotea_ui.details"), require("neotea_ui.drafts"), require("neotea_ui.requests")
+local server = require("neotea.api")
 local M = {}
 local hint_ns = api.nvim_create_namespace("neotea-hint")
 local components = {
@@ -142,6 +143,7 @@ local function context(S, name, extra)
   -- Rows drawn while a machine was live or not must not outlive that.
   local live = not (#machines > 1 and thread and down[thread.environment])
   if S.was_live ~= live then S.cache, S.was_live = {}, live end
+  local known = thread and details.of(S, thread) or {}
   return vim.tbl_extend("force", {
     thread = thread, threads = threads, sections = M.sections(threads), connection = connection(thread),
     machines = machines, several = #machines > 1, machine = M.only(S),
@@ -151,8 +153,10 @@ local function context(S, name, extra)
     width = win and api.nvim_win_get_width(win), height = win and api.nvim_win_get_height(win),
     pad = S.pad, text_width = S.text_width, compact = S.compact,
     focused = win == api.nvim_get_current_win(), hover = S.hover, show_working = S.show_working, show_settled = S.show_settled,
-    draft_empty = layout.is_empty(S.buf.input), stats = S.stats, cache = S.cache, strip = S.strip,
+    draft_empty = layout.is_empty(S.buf.input), cache = S.cache, strip = S.strip,
     attachments = drafts.attachments(S.id or ""),
+    stats = known.machine or {}, limits = known.limits or {}, changes = known.changes or thread and thread.changes,
+    parent = thread and thread.parent and server.thread(thread.parent),
     picks = function(entry, question) return M.picks(S, entry, question) end,
     answering = function(request_id) return requests.busy(requests.key("request", S.id or "", request_id)) end,
     elapsed = function(e) return elapsed(S, e, #machines > 1 and thread and down[thread.environment]) end,
@@ -249,7 +253,10 @@ function drawers.sidebar(S, ctx)
 end
 
 function M.draw(S, name)
-  if M.on_screen(S) and layout.valid(S, name) then drawers[name](S, context(S, name)) end
+  if not M.on_screen(S) or not layout.valid(S, name) then return end
+  local thread = name == "card" and M.thread(S)
+  if thread then details.look(S, thread, function() M.draw(S, "card") end) end
+  drawers[name](S, context(S, name))
 end
 
 -- `keep_list` leaves the sidebar alone, for changes inside the open thread.

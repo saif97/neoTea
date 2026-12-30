@@ -28,12 +28,36 @@ local function queue(v)
   return out, active and active.id, active and active.status, held
 end
 
+local busy = { pending = true, running = true, waiting = true }
+
+-- Only what the list of them needs, since prompts and results can be long.
+local function subagent(v, r)
+  v.subagents[r.id] = { title = entries.clean(r.title or "Subagent"), status = r.status, thread = r.childThreadId,
+    at = entries.epoch(r.completedAt or r.startedAt or r.updatedAt) }
+end
+
+-- The running ones first, then the newest. One whose thread is gone has no id.
+local function subagents(v)
+  local out = {}
+  for key, r in pairs(v.subagents) do
+    local store = v.env.store
+    out[#out + 1] = { key = key, id = r.thread and store:get(r.thread) and store:public(r.thread) or nil,
+      title = r.title, running = busy[r.status] or false, at = r.at }
+  end
+  table.sort(out, function(a, b)
+    if a.running ~= b.running then return a.running end
+    if a.at ~= b.at then return a.at > b.at end
+    return a.key < b.key
+  end)
+  return out
+end
+
 function M.build(v, thread)
   thread.queue, thread.active_run, thread.active_status, thread.queue_held = queue(v)
   local provider = ({ codex = "Codex", claude = "Claude", cursor = "Cursor" })[thread.provider]
   thread.entries = entries.build(v.items, v.runs, v.requests, provider, v.attempts)
   thread.loaded, thread.has_earlier = true, v.cursor ~= nil
-  thread.context, thread.changes = v.context, v.changes
+  thread.context, thread.changes, thread.subagents = v.context, v.changes, subagents(v)
 end
 
 local function usage(v, record)
@@ -86,7 +110,7 @@ function M.snapshot(v, data)
   v.ordinal = data.latestLocalTurnOrdinal or -1
   v.items, v.runs, v.requests, v.index, v.counted = {}, {}, {}, {}, {}
   v.usage_at, v.context, v.changes = nil, nil, nil
-  v.attempts, v.cards, v.messages = {}, {}, {}
+  v.attempts, v.cards, v.messages, v.subagents = {}, {}, {}, {}
   v.cursor = data.hasMoreHistory and data.historyCursor or nil
   for _, m in ipairs(p.messages or {}) do
     if type(m) == "table" and m.role == "user" and m.id then v.messages[m.id] = m end
@@ -96,6 +120,7 @@ function M.snapshot(v, data)
   for _, r in ipairs(p.runtimeRequests) do if type(r) == "table" and r.id then v.requests[r.id] = r end end
   for _, r in ipairs(p.providerThreads) do pcall(usage, v, r) end
   for _, r in ipairs(p.providerTurns) do pcall(usage, v, r) end
+  for _, r in ipairs(p.subagents or {}) do pcall(subagent, v, r) end
   for _, r in ipairs(p.checkpoints or {}) do pcall(checkpoint, v, r) end
   for _, projected in ipairs(p.visibleTurnItems) do
     local item = projected_item(projected)
@@ -118,9 +143,9 @@ function M.snapshot(v, data)
 end
 
 -- What T3 needs to go on from where a view stopped, and what build() needs to show it until then.
-local VERSION = 1 -- raise it when what these fields hold changes
+local VERSION = 2 -- raise it when what these fields hold changes
 local fields = { "sequence", "log", "ordinal", "cursor", "items", "runs", "requests", "attempts", "cards", "messages",
-  "counted", "context", "changes", "usage_at" }
+  "counted", "context", "changes", "usage_at", "subagents" }
 
 function M.save(v)
   local saved = { version = VERSION }
@@ -143,9 +168,10 @@ end
 -- A subagent can end without an event that a replay would carry, so T3's apps don't resume over a running one.
 function M.resumable(v)
   for _, item in ipairs(v.items) do
-    if item.type == "subagent" and (item.status == "pending" or item.status == "running" or item.status == "waiting") then
-      return false
-    end
+    if item.type == "subagent" and busy[item.status] then return false end
+  end
+  for _, r in pairs(v.subagents) do
+    if busy[r.status] then return false end
   end
   return true
 end
@@ -196,6 +222,7 @@ local function apply(v, msg)
   elseif t == "run-attempt.updated" then v.attempts[r.rootNodeId] = r
   elseif t == "runtime-request.updated" then v.requests[r.id] = r
   elseif t == "provider-turn.updated" or t == "provider-thread.updated" then usage(v, r)
+  elseif t == "subagent.updated" then subagent(v, r)
   elseif t == "checkpoint.captured" then checkpoint(v, r)
   else return end
   return true

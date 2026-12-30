@@ -76,7 +76,7 @@ local reviewer = child("review", "root", "running")
 local fork = row("fork", "completed", { lineage = { parentThreadId = "root", relationshipToParent = "fork" } })
 status(root, reviewer, fork)
 check("publishes whole families and keeps only the parent and forks in navigation",
-  { #threads.list({ store }), store:get("fork") ~= nil, store:get("review") == nil }, { 2, true, true })
+  { #threads.list({ store }), store.threads.fork ~= nil, store.threads.review == nil }, { 2, true, true })
 local before, now = "2026-06-19T23:00:00.000Z", question.createdAt
 for _, case in ipairs({
   { "running", nil, nil, "working" }, { "completed", before, nil, "idle" },

@@ -76,7 +76,7 @@ local function close_view(keep)
   local thread = M.thread(watched)
   if thread then thread.queue = nil end
   if thread and not keep then
-    thread.context, thread.loaded, thread.has_earlier, thread.entries = nil, false, false, {}
+    thread.context, thread.subagents, thread.loaded, thread.has_earlier, thread.entries = nil, nil, false, false, {}
   end
   if old and old.loading then pcall(old.loading, "Thread disconnected") end
 end
@@ -843,6 +843,64 @@ function M.diff(id, cb)
       cb(nil, table.concat(patches, "\n"))
     end)
   end)
+end
+
+---------------------------------------------------------------- details
+-- Each takes the id of a thread, or of a project for a thread that does not exist yet.
+
+-- The load of its machine: `cpu` from 0 to 1, `memory` and `disk` as { used, total } in bytes. Nil for what T3 can't tell.
+function M.machine(id, cb)
+  local env, _, offline = online(id)
+  if not env then return cb(offline) end
+  env.session.rpc("server.getHostResources", vim.empty_dict(), function(err, r)
+    if err then return cb(err) end
+    local function amount(free, total)
+      free, total = tonumber(free), tonumber(total)
+      return free and total and total > 0 and { used = math.max(0, total - free), total = total } or nil
+    end
+    cb(nil, { cpu = tonumber(r.cpuUtilization), memory = amount(r.availableMemoryBytes, r.totalMemoryBytes),
+      disk = amount(r.diskFreeBytes, r.diskTotalBytes) })
+  end)
+end
+
+-- What is left of the limits of its provider, as { name, left } with `left` from 0 to 100. Empty if T3 has no numbers.
+function M.limits(id, cb)
+  local env, _, instance, offline = completion_target(id)
+  if not env then return cb(offline) end
+  env.session.rpc("server.getConfig", vim.empty_dict(), function(err, server)
+    if err then return cb(err) end
+    local out = {}
+    for _, provider in ipairs(server.providers or {}) do
+      local limits = provider.instanceId == instance and provider.usageLimits
+      for _, w in ipairs(type(limits) == "table" and limits.windows or {}) do
+        local used = tonumber(w.usedPercent)
+        if used then out[#out + 1] = { name = clean(w.label), left = math.max(0, math.min(100, 100 - used)) } end
+      end
+    end
+    cb(nil, out)
+  end)
+end
+
+-- What its folder has against the base branch, committed or not: { added, removed, base, patch }, or nil where there is
+-- nothing to compare with. `patch` is there only if asked for.
+function M.changes(id, cb, patch)
+  local env, cwd, _, offline = completion_target(id)
+  if not env then return cb(offline) end
+  if not cwd then return cb("No project folder") end
+  env.session.rpc("review.getDiffPreview", { cwd = cwd, sourceKind = "branch-range", metadataOnly = not patch or nil },
+    function(err, r)
+      if err then return cb(err) end
+      for _, source in ipairs(r.sources or {}) do
+        if source.kind == "branch-range" and source.baseRef then
+          local out = { added = 0, removed = 0, base = clean(source.baseRef), patch = patch and clean(source.diff) or nil }
+          for _, f in ipairs(source.files or {}) do
+            out.added, out.removed = out.added + f.additions, out.removed + f.deletions
+          end
+          return cb(nil, out)
+        end
+      end
+      cb()
+    end)
 end
 
 vim.api.nvim_create_autocmd("VimLeavePre", { callback = M.shutdown })
