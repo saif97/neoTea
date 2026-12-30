@@ -162,6 +162,7 @@ end
 local messages = setmetatable({}, { __mode = "k" })
 local steps = setmetatable({}, { __mode = "k" })
 local times = setmetatable({}, { __mode = "k" })
+local replies = setmetatable({}, { __mode = "k" })
 local missing_run = {}
 
 local function blank(item)
@@ -182,9 +183,7 @@ local function visible(item, run, attempts, stops)
   return true
 end
 
-local function substantive(text)
-  text = vim.trim(clean(text))
-  local n = vim.fn.strchars(text)
+local function substantive(text, n)
   if n < 120 then return false end
   if n >= 320 or text:find("\n\n") or text:match("^#") then return true end
   local start = text:lower():gsub("^now ", ""):gsub("’", "'"):gsub("^i'm still ", "i'm ")
@@ -202,19 +201,26 @@ local function steer(item)
   return item.type == "user_message" and (item.inputIntent == "steer" or item.inputIntent == "promoted_queued_to_steer")
 end
 
--- A short sign-off can follow a substantial answer and a few housekeeping calls.
--- Only the terminal sign-off matters, so remember just the last possible answer.
-local function sign_off(turn, item)
+local function classify(item)
+  if replies[item] then return replies[item] end
   local text = vim.trim(clean(item.text))
   local n = vim.fn.strchars(text)
   local lines = "\n" .. text
   local rich = lines:find("\n#+%s") or lines:find("\n```") or lines:find("\n|[^\n]+|")
   local _, bullets = lines:gsub("\n[ \t]*[%-%*+]%s+", "")
-  turn.retain = n <= 260 and not rich and bullets < 2 and turn.answer
-    and turn.length >= n * 1.5 and turn.answer
-  if n >= 180 then
-    turn.answer = not item.phase and substantive(text) and item.id
-    turn.length, turn.tools, turn.work = n, 0, 0
+  local traits = { length = n, thin = n <= 260 and not rich and bullets < 2, substantive = substantive(text, n) }
+  replies[item] = traits
+  return traits
+end
+
+-- A short sign-off can follow a substantial answer and a few housekeeping calls.
+-- Only the terminal sign-off matters, so remember just the last possible answer.
+local function sign_off(turn, item)
+  local reply = classify(item)
+  turn.retain = reply.thin and turn.answer and turn.length >= reply.length * 1.5 and turn.answer
+  if reply.length >= 180 then
+    turn.answer = not item.phase and reply.substantive and item.id
+    turn.length, turn.tools, turn.work = reply.length, 0, 0
   end
 end
 
@@ -223,8 +229,9 @@ local function retained_replies(items, requests)
   local state, keep, stops, answered = {}, {}, {}, {}
   for _, item in ipairs(items) do
     local r = type(item) == "table" and type(item.id) == "string" and item.runId
+    local request = type(item) == "table" and requests[item.requestId]
     local question = type(item) == "table" and item.type == "user_input_request" and type(item.requestId) == "string"
-      and (item.questionAnswer or (requests[item.requestId] or {}).answers)
+      and (item.questionAnswer or type(request) == "table" and request.answers)
     if question then answered["async-answer:" .. item.requestId] = true end
     if type(r) == "string" and type(item.type) == "string" and item.type ~= "reasoning"
       and item.delivery ~= "async" and not blank(item) then
@@ -246,7 +253,7 @@ local function retained_replies(items, requests)
           and turn.previous.phase ~= "commentary" then keep[turn.previous.id] = true end
         if steer(item) then
           local reply = turn.previous
-          if reply and reply.phase ~= "commentary" and (turn.paused or substantive(reply.text)) then
+          if reply and reply.phase ~= "commentary" and (turn.paused or classify(reply).substantive) then
             keep[reply.id] = true
           end
           turn.awaiting = true

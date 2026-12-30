@@ -80,3 +80,16 @@ assert(entries.build(batch, runs, {})[1].seconds == 42)
 entries.epoch = epoch
 
 assert(entries.clean("one\rtwo\r\nthree\nfour") == "one\ntwo\nthree\nfour")
+
+-- Streaming replaces only the last item. Don't re-read every settled reply.
+local replies = {}
+for i = 1, 300 do
+  replies[i] = { id = tostring(i), runId = "r" .. i, type = "assistant_message", text = ("word "):rep(200) }
+end
+entries.build(replies, {}, {})
+local chars, scans = vim.fn.strchars, 0
+vim.fn.strchars = function(text) scans = scans + 1; return chars(text) end
+replies[300] = vim.tbl_extend("force", replies[300], { text = "Still working" })
+local refreshed = entries.build(replies, {}, {})
+vim.fn.strchars = chars
+assert(scans == 1 and refreshed[300].text == "Still working")
