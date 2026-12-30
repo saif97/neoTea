@@ -131,7 +131,7 @@ check("counts a turn completion as activity for auto-settled threads", sorted({
   row("message-only", "completed", { latestUserMessageAt = at("10:04") }),
   row("completed-later", "completed", { latestUserMessageAt = at("10:00"), latestRunCompletedAt = at("10:30") }),
 }), "completed-later message-only")
--- Deliberate: SPEC.md ranks by activity, not T3's optional last-user-authored sort
+-- Deliberate: the list ranks by activity, not T3's optional last-user-authored sort
 -- ("user-wrote agent-posted") or persisted settlement timestamp (10:00).
 check("orders last user message by what the user wrote / activity order here", sorted({
   row("agent-posted", "completed", { latestUserAuthoredMessageAt = at("10:00"), latestUserMessageAt = at("10:30") }),

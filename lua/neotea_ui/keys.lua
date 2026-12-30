@@ -1,6 +1,7 @@
+-- Every action, its default keys and where they apply.
 local M = {}
 
--- The rules for a default key are in SPEC.md, under Keys.
+-- The rules for a default key are in CODING_STANDARDS.md, under Keys.
 -- A name with a dot is T3's own, from its keybindings.ts. The others are ours.
 -- action, default keys, description, areas (s = threads, c = conversation, i = message box, a = attachments), modes
 local list = {

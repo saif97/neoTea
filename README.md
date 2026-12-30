@@ -63,6 +63,8 @@ neotea has no TLS. It only connects to this machine and to Tailscale addresses, 
 
 The thread list shows the threads of every machine, newest first. Each thread names its machine.
 
+Working threads fold away above the settled ones. One that finishes, fails or needs you comes back to the list.
+
 Press `<localleader>M` to show one machine or all. Your own picker opens, because neotea uses `vim.ui.select`. The name of the shown machine stands beside `neotea` at the top of the list. The choice stays until you close neotea.
 
 `<localleader>M` also says which machines are not online, and why: the error, or the command to pair, such as `:NeoteaPair desktop`. When the open thread's machine is not online, the frame of the message box says so.
@@ -285,7 +287,7 @@ action  = { "open", thread_id }  -- a name from actions.lua with its arguments, 
 
 | Field | What it is |
 |---|---|
-| `thread`, `threads` | Data from the API in [SPEC.md](SPEC.md). `threads` are the ones in the list: all, or one machine's |
+| `thread`, `threads` | Data in the shapes at the top of [api.lua](lua/neotea/api.lua). `threads` are the ones in the list: all, or one machine's |
 | `sections` | The same threads in three lists: `active`, `working` and `settled` |
 | `show_working`, `show_settled` | Whether each fold is open |
 | `machines`, `machine`, `several` | The API's machines. A `status` other than `online` is `connecting`, `offline` or `unpaired`. The one shown in the list, or nil for all. Whether there are several |

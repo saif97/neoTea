@@ -1,3 +1,5 @@
+-- Options and their defaults, the only copy. All are optional. setup() may run again with other machines while neotea is
+-- open: the api then connects to the new list and keeps the open thread if its machine is still there.
 local M = {}
 
 -- One entry per machine. One without a url is the T3 on this machine.

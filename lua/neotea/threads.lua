@@ -1,3 +1,4 @@
+-- T3 thread rows to one store per machine, and the merged list. No I/O.
 local entries = require("neotea.entries")
 local clean = entries.clean
 local models = require("neotea.models")

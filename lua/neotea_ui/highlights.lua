@@ -1,3 +1,4 @@
+-- The highlight groups and their default colours.
 local M = {}
 
 local bg = "#050505"

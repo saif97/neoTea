@@ -1,4 +1,4 @@
--- The whole api from SPEC.md with fake data. Load it with:
+-- The whole of lua/neotea/api.lua with fake data. Load it with:
 --   package.loaded["neotea.api"] = dofile("tests/mock_api.lua")
 -- Tests read `calls`, set `fail[name] = "message"` or `slow[name] = ms`, and call emit() and stream().
 -- Like the real one: entries load a moment after watch() and unload when it moves on, threads() is a fresh sorted
