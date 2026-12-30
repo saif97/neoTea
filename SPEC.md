@@ -170,6 +170,7 @@ A finished run shows like the web UI: user message, one folded `work` entry, fin
 - Opens in its own tabpage, inside the user's normal config. It must not change global options, colours or windows outside that tab. Closing the tab restores everything.
 - Components: `sidebar`, `conversation`, `composer`, `card`, `help`. Each is one file returning a table. A user replacement has the same shape. Document the shape in the README.
 - Every action has a named key that the user can change. `lua/neotea_ui/keys.lua` lists them.
+- `machine` (ours, `gm`) shows the threads of one machine or of all, through `vim.ui.select`. The choice lasts until neotea closes.
 - Markdown: headings, nested lists, bold, inline code, links, quotes, tables, rules, fenced code and diffs. Use Tree-sitter highlighting for fenced code when a parser exists.
 - A redraw keeps the cursor, scroll position, visual selection, folds and draft. It follows the end only when the cursor is already there. A draft belongs to its thread, and a failed send keeps it.
 - Streaming stays smooth in a thread with 300 entries: throttle redraws and cache rendered entries.
