@@ -113,8 +113,17 @@ end
 
 local outcomes = { approved = "✓ Approved", declined = "Declined", answered = "✓ Answered", closed = "Closed" }
 
+-- Preserve line breaks, spaces and literal markup in text the user acts on.
+local function literal(text, hl, width)
+  local rows = {}
+  for _, line in ipairs(vim.split(draw.clean(text), "\n")) do
+    vim.list_extend(rows, draw.fold({ { line, hl } }, width))
+  end
+  return rows
+end
+
 local function approval(e, width, ctx)
-  local rows = draw.wrap({ { draw.line(e.title), "NeoteaBold" } }, width - 4)
+  local rows = literal(e.title, "NeoteaBold", width - 4)
   rows[#rows + 1] = {}
   if (e.detail or "") ~= "" then
     -- Shown whole and exactly as sent: this is what gets approved.
@@ -140,20 +149,21 @@ local function question(e, width, ctx)
   local inner = width - 4
   for n, q in ipairs(e.questions) do
     if n > 1 then rows[#rows + 1] = {} end
-    if (q.header or "") ~= "" then vim.list_extend(rows, draw.wrap({ { draw.line(q.header), "NeoteaMuted" } }, inner)) end
-    vim.list_extend(rows, markdown.render(q.text, inner, { hl = "NeoteaBold" }))
+    if (q.header or "") ~= "" then vim.list_extend(rows, literal(q.header, "NeoteaMuted", inner)) end
+    vim.list_extend(rows, literal(q.text, "NeoteaBold", inner))
     if e.pending then
       local pick = ctx.picks(e.id, q.id)
-      local function option(label, chosen, act, about)
+      local function option(label, chosen, act, about, value)
         local mark = q.multiple and (chosen and "☑ " or "☐ ") or chosen and "◉ " or "○ "
-        local text = { { draw.line(label), chosen and "NeoteaBright" or "NeoteaText" } }
-        if (about or "") ~= "" then text[2] = { "  " .. draw.line(about), "NeoteaMuted" } end
-        local lines = draw.inset(draw.wrap(text, inner - 2), { mark, chosen and "NeoteaGreen" or "NeoteaDim" }, { "  " })
+        local lines = literal(label, chosen and "NeoteaBright" or "NeoteaText", inner - 2)
+        if (about or "") ~= "" then vim.list_extend(lines, literal(about, "NeoteaMuted", inner - 2)) end
+        if value then vim.list_extend(lines, literal("Value: " .. value, "NeoteaBright", inner - 2)) end
+        draw.inset(lines, { mark, chosen and "NeoteaGreen" or "NeoteaDim" }, { "  " })
         for _, row in ipairs(lines) do row.act = act end
         vim.list_extend(rows, lines)
       end
       for i, o in ipairs(q.options) do
-        option(o.label, pick.chosen[i], { "pick", e.id, q.id, i }, o.description)
+        option(o.label, pick.chosen[i], { "pick", e.id, q.id, i }, o.description, o.display_value)
       end
       option(pick.other or "Something else…", pick.other ~= nil, { "pick_other", e.id, q.id })
     end

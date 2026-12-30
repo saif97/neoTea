@@ -118,8 +118,8 @@ Entry =
   | { kind = "approval", id, request_id, title, detail, command, pending, outcome }
       -- command: detail is a shell command. outcome: "approved"|"declined"|"closed", nil while pending
   | { kind = "question", id, request_id, questions, pending, outcome }
-      -- questions: { id, header, text, options = { label, description, value }[], multiple }[]
-      -- value: opaque, sent back by api.answer. outcome: "answered"|"closed", nil while pending
+      -- questions: { id, header, text, options = { label, description, value, display_value }[], multiple }[]
+      -- value: opaque, sent back by api.answer. display_value: escaped when different from label. outcome: "answered"|"closed", nil while pending
   | { kind = "error", id, title, text }
   | { kind = "note", id, text }            -- "Context compacted (189K → 9.8K)", "Stopped"
 

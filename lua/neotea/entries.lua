@@ -31,14 +31,54 @@ local actions = {
 }
 local outcomes = { accept = "approved", acceptForSession = "approved", acceptAlways = "approved", decline = "declined" }
 
+-- Requests must show what is being authorised. Never strip terminal sequences
+-- here: their payload can be part of a command or the value of an answer.
+local function invisible(n)
+  return n <= 0xa0 or n == 0xad or n == 0x34f or n >= 0x600 and n <= 0x605
+    or n == 0x61c or n == 0x6dd or n == 0x70f or n == 0x890 or n == 0x891 or n == 0x8e2
+    or n == 0x115f or n == 0x1160 or n == 0x1680 or n == 0x17b4 or n == 0x17b5
+    or n >= 0x180b and n <= 0x180f or n >= 0x2000 and n <= 0x200f
+    or n >= 0x2028 and n <= 0x202f or n >= 0x205f and n <= 0x206f
+    or n == 0x2800 or n == 0x3000 or n == 0x3164 or n >= 0xfe00 and n <= 0xfe0f
+    or n == 0xfeff or n == 0xffa0 or n >= 0xfff0 and n <= 0xfffb
+    or n == 0x110bd or n == 0x110cd or n >= 0x13430 and n <= 0x1343f
+    or n >= 0x1bca0 and n <= 0x1bca3 or n >= 0x1d173 and n <= 0x1d17a
+    or n >= 0xe0000 and n <= 0xe0fff
+end
+
+local function request_text(text)
+  if type(text) ~= "string" then return "" end
+  local out, from = {}, 1
+  while true do
+    local i = text:find("[%z\1-\9\11-\31\127-\255]", from)
+    if not i then break end
+    out[#out + 1] = text:sub(from, i - 1)
+    local b = text:byte(i)
+    local shown = b == 9 and "\\t" or ("\\x%02x"):format(b)
+    from = i + 1
+    if b >= 194 and b <= 244 then
+      local char = text:sub(i, i + (b < 224 and 1 or b < 240 and 2 or 3))
+      local n = vim.fn.char2nr(char)
+      -- Round-trip to reject truncated, overlong and stray byte sequences.
+      if n <= 0x10ffff and (n < 0xd800 or n > 0xdfff) and vim.fn.nr2char(n) == char then
+        shown = invisible(n) and ("\\u{%x}"):format(n) or char
+        from = i + #char
+      end
+    end
+    out[#out + 1] = shown
+  end
+  out[#out + 1] = text:sub(from)
+  return table.concat(out)
+end
+
 local function card(item, request, provider)
   local pending = request and request.status == "pending"
   if not request then pending = item.status == "pending" or item.status == "waiting" end
   local entry = { id = item.id, request_id = item.requestId, pending = pending }
   if item.type == "approval_request" then
     local title = (provider or "The agent") .. " wants to " .. (actions[item.requestKind] or "continue")
-    entry.kind, entry.title = "approval", clean(item.title or title)
-    entry.detail = clean(item.prompt or item.reason)
+    entry.kind, entry.title = "approval", request_text(item.title or title)
+    entry.detail = request_text(item.prompt ~= "" and item.prompt or item.reason)
     entry.command = item.requestKind == "command"
     if not pending then entry.outcome = outcomes[request and request.decision] or "closed" end
   else
@@ -49,10 +89,13 @@ local function card(item, request, provider)
     for _, q in ipairs(item.questions) do
       local options = {}
       for _, o in ipairs(q.options) do
-        table.insert(options, { label = clean(o.label), description = clean(o.description), value = o.value or o.label })
+        table.insert(options, {
+          label = request_text(o.label), description = request_text(o.description), value = o.value or o.label,
+          display_value = o.value and o.value ~= o.label and request_text(o.value) or nil,
+        })
       end
       table.insert(entry.questions, {
-        id = q.id, text = clean(q.question), header = clean(q.header), options = options,
+        id = q.id, text = request_text(q.question), header = request_text(q.header), options = options,
         multiple = q.multiSelect == true,
       })
     end
