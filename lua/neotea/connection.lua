@@ -88,7 +88,8 @@ local function reach(url, scope, cb)
   end)
 end
 
--- `lost(message, permanent, lasted)` runs once, when the connection fails.
+-- `lost(message, permanent, lasted, unpaired)` runs once, when the connection fails. `unpaired` means that only a new
+-- pairing helps.
 local function open(env, ready, online, lost)
   local s, alive, scope, pending, serial = {}, true, {}, {}, 0
   local timer, job, socket, token, fresh, online_at = uv.new_timer(), nil, nil, nil, false, nil
@@ -105,10 +106,10 @@ local function open(env, ready, online, lost)
     end
   end
 
-  local function fail(message, permanent)
+  local function fail(message, permanent, unpaired)
     if not alive then return end
     s.close(message)
-    lost(message, permanent, online_at and uv.now() - online_at >= 15000)
+    lost(message, permanent, online_at and uv.now() - online_at >= 15000, unpaired)
   end
   s.fail = fail
 
@@ -125,7 +126,7 @@ local function open(env, ready, online, lost)
     uv.fs_unlink(token_file(env))
     if env.url then
       env.expires_at = nil
-      return fail("The pairing has expired or was revoked. Run t3 pair on that machine, then :NeoteaPair here", true)
+      return fail("The pairing has expired or was revoked. Run t3 pair on that machine, then :NeoteaPair here", true, true)
     end
     if fresh then return fail("T3 rejected a newly issued token", true) end
     fail("T3 authentication expired, reissuing token")
@@ -228,7 +229,7 @@ local function open(env, ready, online, lost)
 
     local saved, url, id = load(env), env.url, nil
     if url then
-      if not saved then return fail("Not paired. Run t3 pair on that machine, then :NeoteaPair here", true) end
+      if not saved then return fail("Not paired. Run t3 pair on that machine, then :NeoteaPair here", true, true) end
       id, env.expires_at = saved.environment, time(saved.expires_at)
     else
       url, id = this_machine()
@@ -240,7 +241,7 @@ local function open(env, ready, online, lost)
       if err then return fail(err) end
       if found ~= id then
         return fail("A different T3 server answers here than before, so neotea did not sign in. "
-          .. (env.url and "If you expected that, pair again with :NeoteaPair" or "Restart T3 on this machine"), true)
+          .. (env.url and "If you expected that, pair again with :NeoteaPair" or "Restart T3 on this machine"), true, env.url ~= nil)
       end
       local function go(value)
         token = value
@@ -260,14 +261,14 @@ function M.new(env, status, ready)
   local function connect()
     retry = nil
     status("connecting")
-    session = open(env, ready, function() status("online") end, function(message, permanent, lasted)
+    session = open(env, ready, function() status("online") end, function(message, permanent, lasted, unpaired)
       session = nil
       if lasted then delay = 500 end
       if not permanent then
         retry = vim.defer_fn(connect, delay)
         delay = math.min(30000, delay * 2)
       end
-      status("offline", message)
+      status(unpaired and "unpaired" or "offline", message)
     end)
     session.run()
   end

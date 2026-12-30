@@ -142,7 +142,7 @@ end
 local function connect(env)
   return connection.new(env, function(status, message)
     env.status, env.message = status, message
-    if status == "offline" then
+    if status == "offline" or status == "unpaired" then
       env.session = nil
       if current and current.env == env then close_view(true) end
     end

@@ -11,7 +11,7 @@ return { check = function()
   vim.wait(5000, function() return all(function(e) return e.status ~= "connecting" end) end, 50)
   for _, e in ipairs(api.environments()) do
     local report = e.status == "online" and health.ok or health.error
-    report(e.name .. ": " .. (e.message or e.status))
+    report(e.name .. ": " .. (e.message or e.status), e.status == "unpaired" and "Run :NeoteaPair " .. e.name or nil)
     if e.expires_at then
       local days = math.floor((e.expires_at - os.time()) / 86400)
       report = days < 7 and health.warn or health.info

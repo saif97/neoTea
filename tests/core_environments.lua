@@ -40,8 +40,8 @@ local function state(name)
   for _, e in ipairs(api.environments()) do if e.name == name then return e end end
 end
 local function online(name) return function() return state(name).status == "online" end end
-local function offline(name, message)
-  wait(name .. ": " .. message, function() return state(name).status == "offline" and (state(name).message or ""):find(message, 1, true) end)
+local function offline(name, message, status)
+  wait(name .. ": " .. message, function() return state(name).status == (status or "offline") and (state(name).message or ""):find(message, 1, true) end)
 end
 
 ---------------------------------------------------------------- one list
@@ -169,7 +169,7 @@ a:stop()
 a:listen()
 a.id, a.received = "id-c", ""
 api.start()
-offline("a", "different T3 server")
+offline("a", "different T3 server", "unpaired")
 assert(a.received ~= "" and not a.received:find("token", 1, true) and not a.received:find("Authorization", 1, true))
 wait("b", online("b"))
 local seen = a.connections

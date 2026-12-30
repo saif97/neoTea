@@ -21,8 +21,17 @@ local function link(code) return "http://192.168.1.5:3773/pair#token=" .. code e
 
 -- Without a pairing nothing is asked of the server.
 api.start()
-wait("unpaired", function() return (far().message or ""):find("Not paired", 1, true) end)
-assert(server.connections == 0 and far().status == "offline")
+wait("unpaired", function() return far().status == "unpaired" end)
+assert(server.connections == 0 and far().message:find("Not paired", 1, true))
+-- :checkhealth says what to run.
+package.loaded["neotea.health"] = nil
+local report = {}
+for _, kind in ipairs({ "start", "ok", "info", "warn", "error" }) do
+  vim.health[kind] = function(text, advice) report[#report + 1] = kind .. " " .. text .. (advice and " | " .. advice or "") end
+end
+require("neotea.health").check()
+assert(table.concat(report, "\n"):find("error far away: Not paired.* | Run :NeoteaPair far away"), table.concat(report, "\n"))
+report = {}
 
 assert(pair("http://far:1/pair"):find("not a link", 1, true) and server.connections == 0)
 assert(pair(link("WRONG")):find("refused the link", 1, true))
@@ -47,7 +56,7 @@ assert(far().status == "online" and vim.fn.filereadable(file) == 1)
 -- Revoked on the other machine: say so, forget the token and stop trying.
 server.token = "changed"
 server.socket:close()
-wait("revoked", function() return (far().message or ""):find("expired or was revoked", 1, true) end)
+wait("revoked", function() return far().status == "unpaired" and far().message:find("expired or was revoked", 1, true) end)
 assert(vim.fn.filereadable(file) == 0 and not far().expires_at)
 local seen = server.connections
 vim.wait(1200)
@@ -93,11 +102,6 @@ assert(not pair(link("CODE999")))
 wait("online", function() return far().status == "online" end)
 
 -- :checkhealth names each machine.
-package.loaded["neotea.health"] = nil
-local report = {}
-for _, kind in ipairs({ "start", "ok", "info", "warn", "error" }) do
-  vim.health[kind] = function(text) report[#report + 1] = kind .. " " .. text end
-end
 require("neotea.health").check()
 local text = table.concat(report, "\n")
 assert(text:find("ok far away: online", 1, true) and text:find("info far away: pair again before 20", 1, true)

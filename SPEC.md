@@ -105,8 +105,9 @@ Threads of an environment that goes offline stay in the list as they last were. 
 Environment = {
   id,          -- opaque; the same as Thread.environment
   name, url,   -- from setup(); no url means this machine, which needs no pairing
-  status,      -- "connecting"|"online"|"offline"
-  message,     -- why it is offline, fit to show
+  status,      -- "connecting"|"online"|"offline"|"unpaired"; unpaired = only a new :NeoteaPair helps (never paired, expired,
+               -- revoked, or another server answers at that address)
+  message,     -- why it is offline or unpaired, fit to show
   expires_at,  -- epoch seconds when a paired machine must be paired again
 }
 
