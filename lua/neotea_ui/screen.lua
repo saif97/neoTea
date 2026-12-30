@@ -47,8 +47,8 @@ function M.picks(S, entry, question)
 end
 
 -- Seconds a run has taken. The server only sends them with an event, so count on from the last one.
-local function elapsed(S, e)
-  if not e.running then return e.seconds or 0 end
+local function elapsed(S, e, stale)
+  if not e.running or stale then return e.seconds or 0 end
   local clock = S.clocks[e.id]
   if not clock or clock.seconds ~= e.seconds then
     clock = { seconds = e.seconds, at = vim.uv.hrtime() }
@@ -80,6 +80,45 @@ function M.retry(S, step_id)
   if step_id and S.bodies[step_id] and S.bodies[step_id].error then S.bodies[step_id] = nil end
 end
 
+---------------------------------------------------------------- machines
+-- "online", "connecting", "offline" or "unpaired". Both messages that ask for a pairing name :NeoteaPair.
+function M.state(env)
+  if env.status == "offline" and env.url and (env.message or ""):find(":NeoteaPair", 1, true) then return "unpaired" end
+  return env.status
+end
+
+function M.several() return #server.environments() > 1 end
+
+function M.machines()
+  return vim.tbl_map(function(env) return vim.tbl_extend("force", env, { state = M.state(env) }) end, server.environments())
+end
+
+-- The machine a thread is on, if it is not online.
+function M.down(thread)
+  for _, env in ipairs(server.environments()) do
+    if env.id == thread.environment then return env.status ~= "online" and env or nil end
+  end
+end
+
+-- False for a thread on a machine that is not online, when there are several. What we know of it is stale.
+function M.live(thread)
+  return not (thread and M.several() and M.down(thread))
+end
+
+-- The machine the list is limited to, or nil for all of them.
+function M.only(S)
+  for _, env in ipairs(server.environments()) do
+    if env.id == S.machine then return env end
+  end
+end
+
+-- The threads in the list.
+function M.threads(S)
+  local all, only = server.threads(), M.only(S)
+  if not only then return all end
+  return vim.tbl_filter(function(t) return t.environment == only.id end, all)
+end
+
 -- The open thread's machine. Without a thread, the one that is best connected.
 local function connection(thread)
   local best
@@ -92,8 +131,17 @@ end
 
 local function context(S, name, extra)
   local win, thread = S.win[name], M.thread(S)
+  local machines = M.machines()
+  local down = {}
+  for _, m in ipairs(machines) do down[m.id] = m.status ~= "online" end
+  -- Rows drawn while a machine was live or not must not outlive that.
+  local live = not (#machines > 1 and thread and down[thread.environment])
+  if S.was_live ~= live then S.cache, S.was_live = {}, live end
   return vim.tbl_extend("force", {
-    thread = thread, threads = server.threads(), connection = connection(thread),
+    thread = thread, threads = M.threads(S), connection = connection(thread),
+    machines = machines, several = #machines > 1, machine = M.only(S),
+    -- Whether what we know of a thread is current. With one machine it always is, as far as the screen can tell.
+    live = function(t) return not (#machines > 1 and t and down[t.environment]) end,
     missing = not thread and S.id ~= nil and S.seen == S.id, creating = not thread and S.id ~= nil and S.seen ~= S.id,
     width = win and api.nvim_win_get_width(win), height = win and api.nvim_win_get_height(win),
     pad = S.pad, text_width = S.text_width, compact = S.compact,
@@ -101,7 +149,7 @@ local function context(S, name, extra)
     draft_empty = layout.is_empty(S.buf.input), stats = S.stats, cache = S.cache,
     picks = function(entry, question) return M.picks(S, entry, question) end,
     answering = function(request_id) return requests.busy(requests.key("request", S.id or "", request_id)) end,
-    elapsed = function(e) return elapsed(S, e) end,
+    elapsed = function(e) return elapsed(S, e, #machines > 1 and thread and down[thread.environment]) end,
     body = function(e, step) return body(S, e, step) end,
     is_open = function(id, default)
       local open = requests.of(S, "folds", S.id or "")[id]

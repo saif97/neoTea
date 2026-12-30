@@ -22,9 +22,9 @@ local function user(e, width)
   return draw.inset(draw.box(rows, widest + 4, "User"), { (" "):rep(width - widest - 4) })
 end
 
-local function assistant(e, width)
+local function assistant(e, width, ctx)
   local rows = markdown.render(e.text, width)
-  if e.streaming then
+  if e.streaming and ctx.live(ctx.thread) then
     rows[#rows + 1] = { { "▍", "NeoteaBlue" } }
   elseif format.time(e.at) then
     vim.list_extend(rows, { {}, { { format.time(e.at), "NeoteaDim" } } })
@@ -36,24 +36,27 @@ local verbs = {
   { "edit", "changed %d file%s" }, { "read", "read %d file%s" }, { "command", "ran %d command%s" },
   { "search", "searched %d time%s" }, { "tool", "used %d tool%s" },
 }
-local function summary(e, ctx)
+local function summary(e, ctx, running)
   local counts, parts = {}, {}
   for _, s in ipairs(e.steps) do counts[s.kind] = (counts[s.kind] or 0) + 1 end
   for _, verb in ipairs(verbs) do
     local n = counts[verb[1]]
     if n then parts[#parts + 1] = verb[2]:format(n, n == 1 and "" or "s") end
   end
-  local text = e.running and "Working" or "Worked"
+  local text = running and "Working" or "Worked"
   local seconds = ctx.elapsed(e)
   if seconds > 0 then text = text .. " for " .. format.duration(seconds) end
   local did = table.concat(parts, ", ")
   return did == "" and text or text .. " · " .. did:sub(1, 1):upper() .. did:sub(2)
 end
 
-local function step_mark(s)
+local function step_mark(s, live)
   if s.status == "failed" then return "✗", "NeoteaRed" end
   if s.status == "cancelled" or s.status == "interrupted" then return "–", "NeoteaDim" end
-  if s.status == "running" or s.status == "pending" or s.status == "waiting" then return "●", "NeoteaBlue" end
+  if s.status == "running" or s.status == "pending" or s.status == "waiting" then
+    if not live then return "–", "NeoteaDim" end
+    return "●", "NeoteaBlue"
+  end
   if s.kind == "command" then return "$", "NeoteaDim" end
   if s.kind == "thinking" then return "✻", "NeoteaDim" end
   return "✓", "NeoteaGreen"
@@ -87,8 +90,11 @@ local function detail(s, label, width, body)
 end
 
 local function work(e, width, ctx)
-  local open = ctx.is_open(e.id, e.running)
-  local rows = { { { open and "▾ " or "▸ ", "NeoteaDim" }, { draw.clip(summary(e, ctx), width - 2), "NeoteaMuted" },
+  -- Nothing runs on a machine that is not online.
+  local live = ctx.live(ctx.thread)
+  local running = e.running and live
+  local open = ctx.is_open(e.id, running)
+  local rows = { { { open and "▾ " or "▸ ", "NeoteaDim" }, { draw.clip(summary(e, ctx, running), width - 2), "NeoteaMuted" },
     act = { "fold", e.id, not open } } }
   local bar = { "│ ", "NeoteaLine" }
   for i, s in ipairs(open and e.steps or {}) do
@@ -100,7 +106,7 @@ local function work(e, width, ctx)
       rows[#rows + 1] = { bar }
     else
       local more, label = ctx.is_open(id, false), draw.line(s.label)
-      local mark, hl = step_mark(s)
+      local mark, hl = step_mark(s, live)
       local foldable = s.deferred or (s.detail or "") ~= "" or (s.diff or "") ~= "" or draw.width(label) > width - 6
       rows[#rows + 1] = { bar, { mark .. " ", hl }, { draw.clip(label, width - 6), s.status == "failed" and "NeoteaRed" or "NeoteaMuted" },
         foldable and { more and " ▾" or " ▸", "NeoteaDim" } or nil, act = foldable and { "fold", id, not more, e.id, s.id } or nil }
@@ -249,12 +255,34 @@ function M.render(ctx)
   return rows
 end
 
+-- With several machines, the right side of the bar names the open thread's machine, and any other that is not online.
+local function machines(ctx)
+  local t, right, others, trouble = ctx.thread, {}, {}, false
+  for _, m in ipairs(ctx.machines) do
+    local down = m.state ~= "online"
+    trouble = trouble or down
+    if t and m.id == t.environment then
+      local text = "▤ " .. draw.line(m.name) .. (down and " " .. format.machine_states[m.state] or "")
+      right[1] = { text .. "  ", down and "NeoteaAmber" or "NeoteaMuted" }
+    elseif down then
+      others[#others + 1] = draw.line(m.name) .. " " .. format.machine_states[m.state]
+    end
+  end
+  if #others > 0 then
+    right[#right + 1] = { draw.clip(table.concat(others, ", "), math.floor(ctx.width / 3)) .. "  ", "NeoteaAmber" }
+  end
+  if not trouble then right[#right + 1] = { ctx.key("help") .. "  keys  ", "NeoteaDim" } end
+  return right
+end
+
 -- The bar above the conversation.
 function M.title(ctx)
   local t = ctx.thread
   local right = { { ctx.key("help") .. "  keys  ", "NeoteaDim" } }
   local connection = ctx.connection
-  if connection.status ~= "online" then
+  if ctx.several then
+    right = machines(ctx)
+  elseif connection.status ~= "online" then
     right = { { draw.clip(draw.line(connection.message or connection.status), math.floor(ctx.width / 2)) .. "  ", "NeoteaAmber" } }
   end
   if not t then return draw.spread(ctx.width, {}, right) end

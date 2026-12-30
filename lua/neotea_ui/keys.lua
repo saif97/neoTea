@@ -19,6 +19,7 @@ local list = {
   { "down", { "j", "<Down>" }, "down the thread list", "s" },
   { "up", { "k", "<Up>" }, "up the thread list", "s" },
   { "chat.new", "gn", "new thread", "sci" },
+  { "machine", "gm", "show the threads of one machine, or of all", "sci" },
   { "thread.settle", "x", "settle the thread, or bring it back", "sc" },
   { "settled", "gh", "show or hide settled threads", "sci" },
   { "earlier", "gp", "load earlier messages", "sc" },

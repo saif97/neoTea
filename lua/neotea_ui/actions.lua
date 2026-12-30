@@ -1,13 +1,20 @@
 -- What keys, clicks and row actions run. Each gets the interface module, then its arguments.
 -- Whatever changes something on the server acts only on what was on screen. If that changed, it redraws instead.
 local api, fn = vim.api, vim.fn
-local drafts, draw, keys, layout = require("neotea_ui.drafts"), require("neotea_ui.draw"), require("neotea_ui.keys"),
-  require("neotea_ui.layout")
+local drafts, draw, format, keys = require("neotea_ui.drafts"), require("neotea_ui.draw"), require("neotea_ui.format"),
+  require("neotea_ui.keys")
+local layout = require("neotea_ui.layout")
 local requests, screen, server = require("neotea_ui.requests"), require("neotea_ui.screen"), require("neotea.api")
 local A = {}
 
 local notify = layout.notify
 local function report(err) if err then notify(err) end end
+-- Says so, and returns true, if the thread is on a machine that is not online.
+local function offline(thread)
+  local env = thread and screen.down(thread)
+  if env then notify(draw.line(env.name) .. " is offline") end
+  return env ~= nil
+end
 -- Pressing again while the server is still busy does nothing.
 local function once(what, call)
   if requests.busy(what) then return end
@@ -111,7 +118,7 @@ end
 
 local function step_thread(ui, step)
   local S, ids, at = ui.state, {}, nil
-  for _, t in ipairs(server.threads()) do
+  for _, t in ipairs(screen.threads(S)) do
     if t.id == S.id or not t.settled or S.show_settled then ids[#ids + 1] = t.id end
     if t.id == S.id then at = #ids end
   end
@@ -142,9 +149,35 @@ A["thread.settle"] = function(ui)
   once("settle:" .. id, function(cb) server.settle(id, not settled, cb) end)
 end
 
-A["chat.new"] = function(ui)
+-- Show the threads of one machine, or of all. The choice holds until neotea is closed.
+function A.machine(ui)
   local S = ui.state
-  local projects = vim.list_extend({}, server.projects())
+  if not screen.several() then return notify("There is only one machine.", vim.log.levels.INFO) end
+  local choices, only = { { name = "All machines" } }, screen.only(S)
+  vim.list_extend(choices, screen.machines())
+  local function item(m)
+    local text = draw.line(m.name)
+    if m.state and m.state ~= "online" then text = text .. "  (" .. format.machine_states[m.state] .. ")" end
+    return (m.id == (only and only.id) and "● " or "  ") .. text
+  end
+  vim.ui.select(choices, { prompt = "Show threads from", format_item = item }, function(choice)
+    if not choice or ui.state ~= S or not screen.on_screen(S) then return end
+    S.machine = choice.id
+    screen.redraw(S)
+    layout.reveal(S, "sidebar", "machine", true)
+  end)
+end
+
+A["chat.new"] = function(ui)
+  local S, all = ui.state, server.projects()
+  local several, only, up, projects = screen.several(), screen.only(S), {}, {}
+  if several then
+    for _, m in ipairs(screen.machines()) do up[m.id] = m.status == "online" end
+  end
+  -- With several machines: the one shown, and never one that is not online.
+  for _, p in ipairs(all) do
+    if not several or (up[p.environment] and (not only or p.environment == only.id)) then projects[#projects + 1] = p end
+  end
   local open = screen.thread(ui.state)
   for i, p in ipairs(projects) do
     if open and p.id == open.project_id then table.insert(projects, 1, table.remove(projects, i)) end
@@ -154,9 +187,14 @@ A["chat.new"] = function(ui)
     A.open(ui, screen.new_id(project.id))
     layout.focus(ui.state, "input")
   end
-  if #projects == 0 then return notify("There are no projects yet. Add one in T3 Code.") end
+  if #projects == 0 then
+    if #all == 0 or not several then return notify("There are no projects yet. Add one in T3 Code.") end
+    if only and up[only.id] then return notify("There are no projects on " .. draw.line(only.name) .. " yet. Add one in T3 Code.") end
+    return notify(only and draw.line(only.name) .. " is offline" or "No machine with projects is online.")
+  end
   if #projects == 1 then return start(projects[1]) end
-  vim.ui.select(projects, { prompt = "New thread in", format_item = function(p) return draw.line(p.title) end }, start)
+  local function label(p) return draw.line(p.title) .. (several and " (" .. draw.line(p.host) .. ")" or "") end
+  vim.ui.select(projects, { prompt = "New thread in", format_item = label }, start)
 end
 
 ---------------------------------------------------------------- conversation
@@ -177,6 +215,7 @@ A["thread.stop"] = function(ui)
   local t, S = screen.thread(ui.state), ui.state
   local running = t and (t.status == "working" or t.status == "needs")
   if running then
+    if offline(t) then return end
     -- Stops the open thread, whatever the screen last showed. Pressing again before the
     -- server has moved on is the same run: ignore it.
     local last = S.stopped_at and S.stopped_at[t.id]
@@ -245,11 +284,13 @@ local function confirmed(ui, id)
 end
 
 function A.respond(ui, id, decision)
+  if offline(screen.thread(ui.state)) then return end
   local e, thread = confirmed(ui, id), ui.state.id
   if e then reply(ui, thread, e, function(cb) server.respond(thread, e.request_id, decision, cb) end) end
 end
 
 function A.answer(ui, id)
+  if offline(screen.thread(ui.state)) then return end
   local e, thread, answers = confirmed(ui, id), ui.state.id, vim.empty_dict()
   if not e then return end
   for _, q in ipairs(e.questions) do
@@ -337,6 +378,7 @@ function A.send(ui)
   if not text:find("%S") then return end
   local id, t = S.id, screen.thread(ui.state)
   if not t then return notify("Open a thread first.") end
+  if offline(t) then return end
   -- This thread opened by itself a moment ago, so the key was pressed before it showed.
   if requests.too_soon(S.auto_at) then return end
   if requests.busy("send:" .. id) then return notify("Still sending the last message.", vim.log.levels.INFO) end

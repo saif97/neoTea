@@ -13,7 +13,7 @@ local REDRAW_MS = 50
 local function open_first()
   local S = M.state
   if S.id then return end
-  local threads = server.threads()
+  local threads = screen.threads(S)
   local first = threads[1]
   for _, t in ipairs(threads) do
     if not t.settled then first = t; break end
@@ -203,7 +203,7 @@ local function start(S)
     end
     local thread, running = screen.thread(S), false
     for _, e in ipairs(thread and thread.entries or {}) do
-      if e.kind == "work" and e.running then S.cache[e.id], running = nil, true end
+      if e.kind == "work" and e.running and screen.live(thread) then S.cache[e.id], running = nil, true end
     end
     if running then screen.draw(S, "conversation") end
   end))

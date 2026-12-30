@@ -3,7 +3,8 @@
 local check, finish = dofile("tests/t3.lua")
 local entries = require("neotea.entries")
 local sent, card
-package.loaded["neotea.api"] = { answer = function(_, _, answers) sent = answers end }
+package.loaded["neotea.api"] = { answer = function(_, _, answers) sent = answers end,
+  thread = function() return { environment = "e" } end, environments = function() return { { id = "e", status = "online" } } end }
 local requests = require("neotea_ui.requests")
 requests.confirm = function() return card end
 require("neotea_ui.screen").redraw = function() end
