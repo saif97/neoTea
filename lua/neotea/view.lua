@@ -44,13 +44,20 @@ local function usage(v, record)
   v.usage_at, v.context = at, { used = u.usedTokens, max = u.maxTokens }
 end
 
+-- A rollback takes a counted checkpoint back, by sending it again with another status.
 local function checkpoint(v, record)
-  if not record.appRunOrdinal or record.status ~= "ready" or v.counted[record.id] then return end
-  v.counted[record.id] = true
-  v.changes = v.changes or { added = 0, removed = 0 }
-  for _, f in ipairs(record.filesTotal and { record.filesTotal } or record.files) do
-    v.changes.added = v.changes.added + f.additions
-    v.changes.removed = v.changes.removed + f.deletions
+  if not record.appRunOrdinal then return end
+  local count
+  if record.status == "ready" then
+    count = { added = 0, removed = 0 }
+    for _, f in ipairs(record.filesTotal and { record.filesTotal } or record.files) do
+      count.added, count.removed = count.added + f.additions, count.removed + f.deletions
+    end
+  end
+  v.counted[record.id], v.changes = count, nil
+  for _, c in pairs(v.counted) do
+    v.changes = v.changes or { added = 0, removed = 0 }
+    v.changes.added, v.changes.removed = v.changes.added + c.added, v.changes.removed + c.removed
   end
 end
 
@@ -68,7 +75,12 @@ local function projected_item(row)
   })
 end
 
+local function reindex(v)
+  for i, item in ipairs(v.items) do v.index[item.id] = i end
+end
+
 function M.snapshot(v, data)
+  v.sequence = nil -- until all of it is in
   local p = data.projection
   assert(type(p.visibleTurnItems) == "table")
   v.ordinal = data.latestLocalTurnOrdinal or -1
@@ -101,12 +113,44 @@ function M.snapshot(v, data)
       v.cards[item.id] = item
     end
   end
+  v.sequence, v.log = data.snapshotSequence, data.eventLogId or v.log
   return true
 end
 
-function M.update(v, msg)
-  if msg.kind == "snapshot" then return M.snapshot(v, msg) end
-  if msg.kind ~= "event" then return end
+-- What T3 needs to go on from where a view stopped, and what build() needs to show it until then.
+local VERSION = 1 -- raise it when what these fields hold changes
+local fields = { "sequence", "log", "ordinal", "cursor", "items", "runs", "requests", "attempts", "cards", "messages",
+  "counted", "context", "changes", "usage_at" }
+
+function M.save(v)
+  local saved = { version = VERSION }
+  for _, key in ipairs(fields) do saved[key] = v[key] end
+  return saved
+end
+
+-- Copies the tables, since update() changes them in place and `saved` may be used again.
+function M.restore(v, saved)
+  assert(saved.version == VERSION)
+  for _, key in ipairs(fields) do
+    local value = saved[key]
+    v[key] = type(value) == "table" and vim.tbl_extend("force", {}, value) or value
+  end
+  assert(type(v.sequence) == "number")
+  v.index = {}
+  reindex(v)
+end
+
+-- A subagent can end without an event that a replay would carry, so T3's apps don't resume over a running one.
+function M.resumable(v)
+  for _, item in ipairs(v.items) do
+    if item.type == "subagent" and (item.status == "pending" or item.status == "running" or item.status == "waiting") then
+      return false
+    end
+  end
+  return true
+end
+
+local function apply(v, msg)
   local t, r = msg.event.type, msg.event.payload
   if t == "turn-item.updated" and r.id then
     local i = v.index[r.id]
@@ -157,6 +201,19 @@ function M.update(v, msg)
   return true
 end
 
+-- `v.sequence` is the last event in the view. Without one the view has a gap and can't be resumed.
+function M.update(v, msg)
+  if msg.kind == "snapshot" then return M.snapshot(v, msg) end
+  if msg.kind == "synchronized" then v.log = msg.eventLogId or v.log end
+  if msg.kind ~= "event" then return end
+  local at, last = msg.sequence, v.sequence
+  if at and last and at <= last then return end
+  v.sequence = nil
+  local changed = apply(v, msg)
+  v.sequence = last and (at or last)
+  return changed
+end
+
 function M.history(v, data)
   assert(type(data.items) == "table")
   local items, seen = {}, {}
@@ -170,7 +227,7 @@ function M.history(v, data)
   end
   for _, item in ipairs(v.items) do if not seen[item.id] then table.insert(items, item) end end
   v.items = items
-  for i, item in ipairs(v.items) do v.index[item.id] = i end
+  reindex(v)
   v.cursor = data.hasMoreHistory and data.nextCursor or nil
 end
 

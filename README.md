@@ -69,6 +69,8 @@ A machine that is not online is listed under the New thread row, with its state:
 
 Threads of a machine that is not online are dimmed and show no state, since what you see may be old. Sending, approving or stopping there says the machine is offline. Your draft stays.
 
+A thread you opened before shows at once, and then catches up. For this neotea keeps a copy of it in `stdpath("cache")/neotea/threads/`, in plain text that only your user can read. A copy goes when the thread is deleted while neotea is connected, or 30 days after it was last written. You can delete the folder at any time.
+
 `gn` asks for a project when there are several. Each is labelled with its machine. When one machine is shown, only its projects are offered. Machines that are not online are left out.
 
 The info card shows CPU, memory and disk of this computer. It leaves them out for a thread on another machine.

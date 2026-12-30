@@ -1,4 +1,5 @@
 local attachments = require("neotea.attachments")
+local cache = require("neotea.cache")
 local config = require("neotea.config")
 local connection = require("neotea.connection")
 local entries = require("neotea.entries")
@@ -71,6 +72,7 @@ local function close_view(keep)
   local old = current
   current = nil
   if old and old.cancel then old.cancel() end
+  if old and old.changed and old.server and old.sequence then cache.save(old.server, old.id, view.save(old)) end
   local thread = M.thread(watched)
   if thread then thread.queue = nil end
   if thread and not keep then
@@ -82,43 +84,91 @@ end
 local function refresh(v)
   local thread = v.env.store:get(v.id)
   if thread then view.build(v, thread) end
+  v.changed = true
   emit("thread", v.public)
 end
 
 local function path(id) return "threads/" .. vim.uri_encode(id, "rfc3986") end
 
+-- Show the copy we have of a thread. Whether there is one.
+local function restore(v)
+  local saved = v.server and cache.load(v.server, v.id)
+  if not saved then return false end
+  local thread = v.env.store:get(v.id)
+  if not pcall(function()
+    view.restore(v, saved)
+    view.build(v, thread)
+  end) then
+    cache.forget(v.server, v.id)
+    return false
+  end
+  return true
+end
+
+-- As T3's apps do: show the copy we have at once, then ask only for what came after it. The server sends a new
+-- snapshot instead if that is too much, or if its history is another one.
 local function subscribe()
-  local env, own = online(watched)
-  if not env or not env.store:get(own) or current then return end
-  local v = { id = own, public = watched, env = env }
-  current = v
-  local function failed(message)
-    v.failed = true
-    local thread = env.store:get(v.id)
-    thread.queue = nil
-    if not thread.loaded then
-      thread.entries = { { kind = "error", id = "load", title = "Could not load thread", text = message } }
+  local env, own = route(watched)
+  local thread = env and env.store:get(own)
+  if not thread or current then return end
+  local v = { id = own, public = watched, env = env, server = env.server }
+  if not env.session then
+    if not thread.loaded and restore(v) then
+      thread.queue = nil
+      emit("thread", v.public)
     end
+    return
+  end
+  current = v
+  -- The next try starts from a snapshot, in case the copy is the reason.
+  local function drop()
+    v.sequence = nil
+    if v.server then cache.forget(v.server, v.id) end
+  end
+  local function failed(message)
+    drop()
+    v.failed = true
+    local now = env.store:get(v.id)
+    now.queue = nil
+    -- Below what is shown, which may be old.
+    now.entries = vim.tbl_filter(function(e) return e.id ~= "load" end, now.entries)
+    table.insert(now.entries, { kind = "error", id = "load", text = message,
+      title = now.loaded and "Could not update thread" or "Could not load thread" })
     emit("thread", v.public)
   end
   visit(v.public, true)
   local session = env.session
-  session.get(path(v.id) .. "/bounded", function(err, data)
-    if current ~= v then return end
-    if err or not pcall(view.snapshot, v, data) then
-      return failed(err or "Invalid T3 snapshot")
-    end
-    refresh(v)
-    if current ~= v then return end
+  local load
+  local function follow(resumed)
     v.cancel = session.rpc("orchestration.subscribeThread", {
-      threadId = v.id, afterSequence = data.snapshotSequence, eventLogId = data.eventLogId,
-      acceptBoundedSnapshot = true,
+      threadId = v.id, afterSequence = v.sequence, eventLogId = v.log,
+      acceptBoundedSnapshot = true, requestCompletionMarker = true,
     }, function(e, msg)
       if current ~= v or v.failed then return end
+      if e and resumed then
+        drop()
+        return load()
+      end
       if e then return failed(e) end
       if view.update(v, msg) then refresh(v) end
     end, true)
-  end)
+  end
+  function load()
+    session.get(path(v.id) .. "/bounded", function(err, data)
+      if current ~= v then return end
+      if err or not pcall(view.snapshot, v, data) then
+        return failed(err or "Invalid T3 snapshot")
+      end
+      refresh(v)
+      if current == v then follow() end
+    end)
+  end
+  if restore(v) then
+    emit("thread", v.public)
+    if current ~= v then return end
+    if view.resumable(v) then return follow(true) end
+  end
+  load()
 end
 
 -- T3's id of the watched thread, if it is on this environment.
@@ -140,6 +190,7 @@ local function shell_event(env, session, err, item)
     if completed and completed == watched_on(env) then visit(watched, false) end
   end
   if current and current.env == env and not env.store:get(current.id) then close_view() end
+  if item.kind == "thread.removed" and session.server then cache.forget(session.server, item.threadId) end
   subscribe()
   emit("threads")
 end
@@ -499,9 +550,11 @@ function M.load_earlier(id, cb)
   if not v or v.public ~= id or not v.cursor then return cb("No earlier history") end
   if v.loading then return cb("Already loading history") end
   v.loading = cb
+  local index = v.index -- a new one comes with each snapshot
   v.env.session.get(path(v.id) .. "/history?cursor=" .. vim.uri_encode(v.cursor, "rfc3986"), function(err, data)
     if v ~= current then return end
     v.loading = nil
+    if v.index ~= index then return pcall(cb, "The history changed, try again") end
     if err or not pcall(view.history, v, data) then return pcall(cb, err or "Invalid history page") end
     refresh(v)
     pcall(cb, nil)
