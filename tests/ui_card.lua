@@ -45,7 +45,7 @@ n:click("card", "Memory")
 t.equal(n:focus(), "conversation", "a click on a plain row changes nothing")
 
 -- The same from the keyboard
-n:keys("gr")
+n:keys("\\r")
 t.equal(n:lua("return PICKED"), { "● Bug review of cache  3m", "  Older  2h" }, "the picker has those that can be opened")
 n:lua("DONE(2)")
 n:settle(300)
@@ -63,12 +63,12 @@ n:lua("api.fail = {} ui.state.details.asked = {} redraw()")
 n:settle(300)
 
 -- A hidden card asks nothing
-n:keys("gc")
+n:keys("\\i")
 local before = asked("machine")
 n:lua("ui.state.details.asked = {} redraw()")
 n:settle(200)
 t.equal(asked("machine"), before, "a hidden card asks nothing")
-n:keys("gD")
+n:keys("\\D")
 n:settle(200)
 t.equal(n:lua("return { vim.bo.filetype, vim.api.nvim_buf_get_lines(0, 0, 1, false)[1] }"), { "diff", "diff --git a/lua/draw.lua b/lua/draw.lua" }, "gD opens the changes")
 n:stop()

@@ -136,13 +136,13 @@ end
 n = t.start(120, 40)
 n:open("t6")
 t.equal(n:lua("return ui.state.win.card == nil"), true, "card hidden at 120 columns")
-n:keys("gc")
+n:keys("\\i")
 n:lacks("card", "⌥")
 n:lacks("card", "Changes")
 n:lacks("card", "Context")
 n:has("card", "Memory")
-n:keys("gc")
-t.equal(n:lua("return ui.state.win.card == nil"), true, "gc hides the card")
+n:keys("\\i")
+t.equal(n:lua("return ui.state.win.card == nil"), true, "threadPanel.toggle hides the card")
 n:stop()
 
 -- Big disks fit in the card too
@@ -170,13 +170,43 @@ n:has("sidebar", "broken", "a broken component shows its error")
 t.equal(side(), 30, "sidebar_width")
 t.equal(n:lua("return { vim.api.nvim_get_hl(0, { name = 'NeoteaUserEdge' }).fg, vim.api.nvim_get_hl(0, { name = 'NeoteaMuted' }).link }"),
   { 0x112233, "Comment" }, "highlights, with the edge following its fill")
-n:keys("?", "<Esc>")
+n:keys("g?", "<Esc>")
 t.equal(n:lua("return ui.state.popup == nil"), true, "unmapped key")
-t.equal(n:lua("return vim.fn.maparg('x', 'n')"), "", "the default key is gone")
+t.equal(n:lua([[return vim.fn.maparg("\\s", "n")]]), "", "the default key is gone")
 n:keys("gX")
 t.equal(n:calls("settle"), { { "t1", true } }, "a T3 action on two keys")
 n:keys("Q")
 n:settle()
 t.equal(n:lua("return ui.state == nil"), true, "remapped key")
+n:stop()
+
+-- The user's local leader starts our commands, and the labels show it
+n = t.start(160, 60, "vim.g.maplocalleader = ' '")
+n:open("t1")
+n:keys("i", "<Esc>", "g?")
+local help = n:text("popup")
+t.check(help:find("Space n +new thread"), "help shows the leader as a key")
+local at = 0
+for _, group in ipairs({ "Everywhere", "Outside the message box", "Thread list", "Conversation", "Message box", "Attachments" }) do
+  local found = help:find("\n  " .. group .. "\n", 1, true)
+  t.check(found and found > at, "help has the group " .. group .. " in its place")
+  at = found or at
+end
+n:keys("g?")
+t.equal(n:lua("return ui.state.popup == nil"), true, "g? closes the help")
+n:keys("<Esc>", " s")
+t.equal(n:calls("settle"), { { "t1", true } }, "and it runs the command")
+n:stop()
+
+-- Neovim's own keys are left alone
+n = t.start()
+n:open("t1")
+for _, key in ipairs({ "?", "/", "ge", "gg", "]]", "[[", "n", "v", "y" }) do
+  t.equal(n:lua("return vim.fn.maparg(..., 'n')", key), "", "conversation leaves " .. key)
+end
+n:keys("i", "<Esc>")
+for _, key in ipairs({ "?", "/", "ge", "gw", "gq", "]s", "x", "d", "g~" }) do
+  t.equal(n:lua("return vim.fn.maparg(..., 'n')", key), "", "message box leaves " .. key)
+end
 n:stop()
 t.finish()

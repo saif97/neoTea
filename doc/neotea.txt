@@ -1,0 +1,147 @@
+*neotea.txt*	A Neovim client for T3 Code
+
+==============================================================================
+NEOTEA                                                                *neotea*
+
+Read T3 Code threads, send messages, approve requests and review changes.
+Run |:Neotea| to start. The README has the full guide.
+
+==============================================================================
+COMMANDS                                                     *neotea-commands*
+
+:Neotea                 Open neotea, or go to its tab.             *:Neotea*
+:[range]NeoteaSend      Put the lines in the message box.      *:NeoteaSend*
+:NeoteaAttach [path]    Attach a file to the message.        *:NeoteaAttach*
+                        Without a path, the current buffer's file.
+:NeoteaDiff             Open the thread's changes.             *:NeoteaDiff*
+:NeoteaFind             Find a thread in all machines.         *:NeoteaFind*
+:NeoteaPair [name]      Pair with another machine.             *:NeoteaPair*
+
+==============================================================================
+KEYS                                                             *neotea-keys*
+
+Press g? in neotea to see the keys, with your own changes.
+
+- Motions, search and visual mode work as in any buffer, and so does editing
+  in the message box. Tab is the exception.
+- A plain key acts on what is under the cursor, or moves between areas.
+- ]t and [t go to the next and previous thread.
+- Everything else starts with |<LocalLeader>|. It is a backslash unless you
+  set |maplocalleader|. Set it before neotea opens.
+
+Each key is listed with the name of its action.
+
+Everywhere ~
+
+Tab              workspace.focusNext
+                 Next area: threads, conversation, message box
+Shift-Tab        workspace.focusPrevious
+                 Previous area
+<localleader>q   queued
+                 Edit, send or remove a queued message
+<localleader>y   pasteImage
+                 Attach the image on the clipboard
+<localleader>l   attachments
+                 Go to the attachments above the message box
+Ctrl-c           thread.stop
+                 Stop the agent
+]t               thread.next
+                 Next thread
+[t               thread.previous
+                 Previous thread
+<localleader>n   chat.new
+                 New thread
+<localleader>/   find
+                 Find a thread in all machines
+<localleader>M   machine
+                 Show the threads of one machine, or of all
+<localleader>m   modelPicker.toggle
+                 Choose the model
+<localleader>e   composer.effort
+                 Choose the effort
+<localleader>p   composer.mode
+                 Choose the permission mode
+<localleader>w   working
+                 Show or hide working threads
+<localleader>h   settled
+                 Show or hide settled threads
+<localleader>d   diff.toggle
+                 Open the thread's changes in a diff buffer
+<localleader>D   changes
+                 Open all changes against the base branch
+<localleader>r   agents
+                 Pick a subagent of this thread, or its parent
+<localleader>t   sidebar.toggle
+                 Show or hide threads
+<localleader>i   threadPanel.toggle
+                 Show or hide the info card
+g?               help
+                 Show these keys
+
+Outside the message box ~
+
+i                write
+                 Write a message
+Enter            activate
+                 Open, unfold or pick what is under the cursor
+<localleader>s   thread.settle
+                 Settle the thread, or bring it back
+<localleader>o   earlier
+                 Load earlier messages
+q                close
+                 Close neotea
+
+Thread list ~
+
+l                enter
+                 Open what is under the cursor
+j                down
+                 Down the thread list
+k                up
+                 Up the thread list
+
+Conversation ~
+
+a                accept
+                 Approve a request, or send your answers
+d                decline
+                 Decline a request
+
+Message box ~
+
+Enter            send
+                 Send the message
+Ctrl-Space       complete
+                 Complete @files, /commands or $skills
+Ctrl-s           queue
+                 Queue for the next turn
+Ctrl-j           newline
+                 New line in the message
+Esc              leave
+                 Back to the conversation
+
+Attachments ~
+
+x                detach
+                 Remove the attachment under the cursor
+
+In the attachments, Enter opens the file. Of the keys above, only i, q, g? and
+<localleader>y work there too.
+
+==============================================================================
+CHANGING KEYS                                           *neotea-changing-keys*
+
+Use the name of the action. The value is a key, a list of keys, or false for
+no key: >lua
+
+    require("neotea").setup({
+      ui = {
+        keys = {
+          ["chat.new"] = "<localleader>c",
+          ["thread.next"] = { "]t", "<C-n>" },
+          ["thread.settle"] = false,
+        },
+      },
+    })
+<
+ vim:tw=78:ts=8:ft=help:norl:

@@ -65,7 +65,10 @@ function M:mouse(action, at)
   self:settle(30)
 end
 function M:text(name)
-  return table.concat(self:lua("return vim.api.nvim_buf_get_lines(ui.state.buf[...], 0, -1, false)", name), "\n")
+  return table.concat(self:lua([[
+    local buf = ... == "popup" and ui.state.popup.buf or ui.state.buf[...]
+    return vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  ]], name), "\n")
 end
 function M:screen()
   return self:lua([[

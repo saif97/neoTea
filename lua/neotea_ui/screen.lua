@@ -254,7 +254,7 @@ function drawers.sidebar(S, ctx)
   local win = S.win.sidebar
   local before = (S.rows.sidebar or {})[api.nvim_win_get_cursor(win)[1]]
   refresh(S, "sidebar", render(S, "sidebar", ctx))
-  -- `x` must not hit a thread that has just moved under the cursor.
+  -- Settling must not hit a thread that has just moved under the cursor.
   local now = S.rows.sidebar[api.nvim_win_get_cursor(win)[1]]
   if before and now and before.key ~= now.key then S.slid_at = vim.uv.hrtime() end
   S.listed = {}

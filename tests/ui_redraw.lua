@@ -81,7 +81,7 @@ n:settle()
 
 -- Load earlier by key
 n:lua("api.thread('long').has_earlier = true redraw()")
-n:keys("gp")
+n:keys("\\o")
 t.equal(n:last_call().name, "load_earlier", "gp loads earlier messages")
 
 -- Events inside the open thread leave the list alone, and slow redraws space themselves out
