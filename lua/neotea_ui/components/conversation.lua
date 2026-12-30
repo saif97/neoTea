@@ -1,0 +1,241 @@
+local draw, format, markdown = require("neotea_ui.draw"), require("neotea_ui.format"), require("neotea_ui.markdown")
+local M = {}
+local DETAIL_LINES, DETAIL_BYTES = 200, 100 * 1024
+
+-- Enough of a step's body to fill DETAIL_LINES rows. Bodies can be megabytes, so this comes before cleaning.
+local function head(text)
+  local at = 0
+  for _ = 1, 2 * DETAIL_LINES do -- twice, because the headers of a patch are not shown
+    at = text:find("\n", at + 1, true)
+    if not at or at > DETAIL_BYTES then break end
+  end
+  return text:sub(1, math.min(at or #text, DETAIL_BYTES))
+end
+
+local function user(e, width)
+  local rows = markdown.render(e.text, math.min(width - 4, 72), { hl = "NeoteaBright", keep_breaks = true })
+  if (e.attachments or 0) > 0 then
+    rows[#rows + 1] = { { ("▣ %d attachment%s"):format(e.attachments, e.attachments == 1 and "" or "s"), "NeoteaMuted" } }
+  end
+  local widest = 1
+  for _, row in ipairs(rows) do widest = math.max(widest, draw.segs_width(row)) end
+  return draw.inset(draw.box(rows, widest + 4, "User"), { (" "):rep(width - widest - 4) })
+end
+
+local function assistant(e, width)
+  local rows = markdown.render(e.text, width)
+  if e.streaming then
+    rows[#rows + 1] = { { "▍", "NeoteaBlue" } }
+  elseif format.time(e.at) then
+    vim.list_extend(rows, { {}, { { format.time(e.at), "NeoteaDim" } } })
+  end
+  return rows
+end
+
+local verbs = {
+  { "edit", "changed %d file%s" }, { "read", "read %d file%s" }, { "command", "ran %d command%s" },
+  { "search", "searched %d time%s" }, { "tool", "used %d tool%s" },
+}
+local function summary(e, ctx)
+  local counts, parts = {}, {}
+  for _, s in ipairs(e.steps) do counts[s.kind] = (counts[s.kind] or 0) + 1 end
+  for _, verb in ipairs(verbs) do
+    local n = counts[verb[1]]
+    if n then parts[#parts + 1] = verb[2]:format(n, n == 1 and "" or "s") end
+  end
+  local text = e.running and "Working" or "Worked"
+  local seconds = ctx.elapsed(e)
+  if seconds > 0 then text = text .. " for " .. format.duration(seconds) end
+  local did = table.concat(parts, ", ")
+  return did == "" and text or text .. " · " .. did:sub(1, 1):upper() .. did:sub(2)
+end
+
+local function step_mark(s)
+  if s.status == "failed" then return "✗", "NeoteaRed" end
+  if s.status == "cancelled" or s.status == "interrupted" then return "–", "NeoteaDim" end
+  if s.status == "running" or s.status == "pending" or s.status == "waiting" then return "●", "NeoteaBlue" end
+  if s.kind == "command" then return "$", "NeoteaDim" end
+  if s.kind == "thinking" then return "✻", "NeoteaDim" end
+  return "✓", "NeoteaGreen"
+end
+
+local function detail(s, label, width, body)
+  local rows = {}
+  if body.loading then
+    return draw.box({ { { "Loading…", "NeoteaDim" } } }, width, "Block")
+  elseif body.error then
+    rows = draw.wrap({ { draw.line(body.error) .. " Fold and unfold this step to try again.", "NeoteaRed" } }, width - 4)
+    return draw.box(rows, width, "Block")
+  end
+  local function add(line, hl) vim.list_extend(rows, draw.fold({ { line, hl } }, width - 4)) end
+  if draw.width(label) > width - 4 or s.label:find("\n") then
+    for _, l in ipairs(vim.split(draw.clean(head(s.label)), "\n")) do add(l, "NeoteaText") end
+  end
+  local text = vim.trim(body.detail or "")
+  if (body.diff or "") ~= "" then
+    text = body.diff
+    for _, l in ipairs(markdown.patch_lines(head(text))) do vim.list_extend(rows, markdown.diff_line(l, width - 4)) end
+  elseif text ~= "" then
+    for _, l in ipairs(vim.split(vim.trim(draw.clean(head(text))), "\n")) do add(l, "NeoteaMuted") end
+  end
+  if #rows == 0 then rows[1] = { { "No output", "NeoteaDim" } } end
+  if #rows > DETAIL_LINES or #head(text) < #text then
+    rows = vim.list_slice(rows, 1, DETAIL_LINES)
+    rows[#rows + 1] = { { "… cut after " .. #rows .. " lines", "NeoteaDim" } }
+  end
+  return draw.box(rows, width, "Block")
+end
+
+local function work(e, width, ctx)
+  local open = ctx.is_open(e.id, e.running)
+  local rows = { { { open and "▾ " or "▸ ", "NeoteaDim" }, { draw.clip(summary(e, ctx), width - 2), "NeoteaMuted" },
+    act = { "fold", e.id, not open } } }
+  local bar = { "│ ", "NeoteaLine" }
+  for i, s in ipairs(open and e.steps or {}) do
+    local id, before = e.id .. ":" .. (s.id or i), #rows
+    if s.kind == "text" then
+      local text = s.detail ~= "" and s.detail or s.label
+      rows[#rows + 1] = { bar }
+      vim.list_extend(rows, draw.inset(markdown.render(text, width - 2), bar))
+      rows[#rows + 1] = { bar }
+    else
+      local more, label = ctx.is_open(id, false), draw.line(s.label)
+      local mark, hl = step_mark(s)
+      local foldable = s.deferred or (s.detail or "") ~= "" or (s.diff or "") ~= "" or draw.width(label) > width - 6
+      rows[#rows + 1] = { bar, { mark .. " ", hl }, { draw.clip(label, width - 6), s.status == "failed" and "NeoteaRed" or "NeoteaMuted" },
+        foldable and { more and " ▾" or " ▸", "NeoteaDim" } or nil, act = foldable and { "fold", id, not more, e.id, s.id } or nil }
+      if more and foldable then vim.list_extend(rows, draw.inset(detail(s, label, width - 2, ctx.body(e, s)), bar)) end
+    end
+    for r = before + 1, #rows do rows[r].key, rows[r].parent = id, e.id end
+  end
+  return rows
+end
+
+local outcomes = { approved = "✓ Approved", declined = "Declined", answered = "✓ Answered", closed = "Closed" }
+
+local function approval(e, width, ctx)
+  local rows = draw.wrap({ { draw.line(e.title), "NeoteaBold" } }, width - 4)
+  rows[#rows + 1] = {}
+  if (e.detail or "") ~= "" then
+    -- Shown whole and exactly as sent: this is what gets approved.
+    for i, l in ipairs(vim.split(draw.clean(e.detail), "\n")) do
+      local lines = draw.fold({ { l, "NeoteaBright" } }, width - (e.command and 6 or 4))
+      vim.list_extend(rows, e.command and draw.inset(lines, { i == 1 and "$ " or "  ", "NeoteaDim" }, { "  " }) or lines)
+    end
+    rows[#rows + 1] = {}
+  end
+  if not e.pending then
+    rows[#rows + 1] = { { outcomes[e.outcome], "NeoteaMuted" } }
+  elseif ctx.answering(e.request_id) then
+    rows[#rows + 1] = { { "Sending…", "NeoteaMuted" } }
+  else
+    rows[#rows + 1] = { { " " .. ctx.key("accept") .. "  Approve ", "NeoteaYes", act = { "respond", e.id, "accept" } }, { "  " },
+      { " " .. ctx.key("decline") .. "  Decline ", "NeoteaNo", act = { "respond", e.id, "decline" } } }
+  end
+  return draw.box(rows, width, "User")
+end
+
+local function question(e, width, ctx)
+  local rows = {}
+  local inner = width - 4
+  for n, q in ipairs(e.questions) do
+    if n > 1 then rows[#rows + 1] = {} end
+    if (q.header or "") ~= "" then vim.list_extend(rows, draw.wrap({ { draw.line(q.header), "NeoteaMuted" } }, inner)) end
+    vim.list_extend(rows, markdown.render(q.text, inner, { hl = "NeoteaBold" }))
+    if e.pending then
+      local pick = ctx.picks(e.id, q.id)
+      local function option(label, chosen, act, about)
+        local mark = q.multiple and (chosen and "☑ " or "☐ ") or chosen and "◉ " or "○ "
+        local text = { { draw.line(label), chosen and "NeoteaBright" or "NeoteaText" } }
+        if (about or "") ~= "" then text[2] = { "  " .. draw.line(about), "NeoteaMuted" } end
+        local lines = draw.inset(draw.wrap(text, inner - 2), { mark, chosen and "NeoteaGreen" or "NeoteaDim" }, { "  " })
+        for _, row in ipairs(lines) do row.act = act end
+        vim.list_extend(rows, lines)
+      end
+      for i, o in ipairs(q.options) do
+        option(o.label, pick.chosen[i], { "pick", e.id, q.id, i }, o.description)
+      end
+      option(pick.other or "Something else…", pick.other ~= nil, { "pick_other", e.id, q.id })
+    end
+  end
+  rows[#rows + 1] = {}
+  if not e.pending then
+    rows[#rows + 1] = { { outcomes[e.outcome], "NeoteaMuted" } }
+  elseif ctx.answering(e.request_id) then
+    rows[#rows + 1] = { { "Sending…", "NeoteaMuted" } }
+  else
+    rows[#rows + 1] = { { " " .. ctx.key("accept") .. "  Answer ", "NeoteaYes", act = { "answer", e.id } } }
+  end
+  return draw.box(rows, width, "User")
+end
+
+local function error_block(e, width)
+  local rows = { { { "✗ " .. draw.line(e.title), "NeoteaRed" } } }
+  if (e.text or "") ~= "" then vim.list_extend(rows, markdown.render(e.text, width - 4, { keep_breaks = true })) end
+  return draw.box(rows, width, "Error")
+end
+
+local function note(e, width)
+  local text = draw.clip(draw.line(e.text), width - 8)
+  local side = math.floor((width - draw.width(text) - 2) / 2)
+  local rule = { ("─"):rep(side), "NeoteaLine" }
+  return { { rule, { " " .. text .. " ", "NeoteaDim" }, rule } }
+end
+
+local kinds = {
+  user = user, assistant = assistant, work = work, approval = approval, question = question, error = error_block, note = note,
+}
+
+local function hint(ctx)
+  local t, connection = ctx.thread, ctx.connection
+  if t and t.starting or ctx.creating then return "Starting…" end
+  if ctx.missing then return "This thread is gone. Pick another one, but copy your draft first if you need it." end
+  if t and t.new then return "New thread in " .. draw.line(t.project) end
+  if connection.status == "offline" then return "Offline. " .. draw.line(connection.message) end
+  if t then return t.loaded and "No messages yet." or "Loading…" end
+  if connection.status == "connecting" then return "Connecting…" end
+  return "No threads yet. Press " .. ctx.key("chat.new") .. " to start one."
+end
+
+-- Entries that did not change keep their rows: ctx.cache maps an entry id to { entry, rows }.
+function M.render(ctx)
+  local left, t = { (" "):rep(ctx.pad) }, ctx.thread
+  local rows = { { left } }
+  if not t or #t.entries == 0 then
+    vim.list_extend(rows, draw.inset(draw.wrap({ { hint(ctx), "NeoteaMuted" } }, ctx.text_width), left))
+    rows[#rows + 1] = { left }
+    return rows
+  end
+  if t.has_earlier then
+    rows[#rows + 1] = { left, { "↑ Load earlier messages", "NeoteaMuted" }, { "  " .. ctx.key("earlier"), "NeoteaDim" }, act = { "earlier" } }
+    rows[#rows + 1] = { left }
+  end
+  for _, e in ipairs(t.entries) do
+    local hit = ctx.cache[e.id]
+    if not hit or not vim.deep_equal(hit.entry, e) then
+      local drawn = kinds[e.kind] and kinds[e.kind](e, ctx.text_width, ctx) or {}
+      drawn[#drawn + 1] = {}
+      draw.inset(drawn, left)
+      for _, row in ipairs(drawn) do row.key = row.key or e.id end
+      hit = { entry = vim.deepcopy(e), rows = drawn }
+      ctx.cache[e.id] = hit
+    end
+    for _, row in ipairs(hit.rows) do rows[#rows + 1] = row end
+  end
+  return rows
+end
+
+-- The bar above the conversation.
+function M.title(ctx)
+  local t = ctx.thread
+  local right = { { ctx.key("help") .. "  keys  ", "NeoteaDim" } }
+  local connection = ctx.connection
+  if connection.status ~= "online" then
+    right = { { draw.clip(draw.line(connection.message or connection.status), math.floor(ctx.width / 2)) .. "  ", "NeoteaAmber" } }
+  end
+  if not t then return draw.spread(ctx.width, {}, right) end
+  return draw.spread(ctx.width, { { "  " }, format.badge(t.project), { " " .. draw.line(t.project) .. "  ", "NeoteaMuted" },
+    { "/  ", "NeoteaDim" }, { draw.line(t.title), "NeoteaBright" } }, right)
+end
+
+return M

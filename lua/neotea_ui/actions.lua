@@ -1,0 +1,346 @@
+-- What keys, clicks and row actions run. Each gets the interface module, then its arguments.
+-- Whatever changes something on the server acts only on what was on screen. If that changed, it redraws instead.
+local api, fn = vim.api, vim.fn
+local drafts, draw, keys, layout = require("neotea_ui.drafts"), require("neotea_ui.draw"), require("neotea_ui.keys"),
+  require("neotea_ui.layout")
+local requests, screen, server = require("neotea_ui.requests"), require("neotea_ui.screen"), require("neotea.api")
+local A = {}
+
+local notify = layout.notify
+local function report(err) if err then notify(err) end end
+-- Pressing again while the server is still busy does nothing.
+local function once(what, call)
+  if requests.busy(what) then return end
+  requests.set_busy(what, true)
+  call(function(err)
+    requests.set_busy(what, nil)
+    report(err)
+  end)
+end
+
+---------------------------------------------------------------- moving around
+local function cycle(ui, step)
+  local S, order, at = ui.state, { "sidebar", "conversation", "input" }, 2
+  for i, name in ipairs(order) do if S.win[name] == api.nvim_get_current_win() then at = i end end
+  repeat at = (at - 1 + step) % 3 + 1 until layout.valid(S, order[at])
+  layout.focus(S, order[at])
+end
+A["workspace.focusNext"] = function(ui) cycle(ui, 1) end
+A["workspace.focusPrevious"] = function(ui) cycle(ui, -1) end
+function A.write(ui) layout.focus(ui.state, "input") end
+function A.leave(ui) layout.focus(ui.state, "conversation") end
+function A.close(ui) ui.close() end
+
+function A.activate(ui)
+  local S = ui.state
+  local name = layout.name_of(S, api.nvim_get_current_win())
+  local at = api.nvim_win_get_cursor(0)
+  ui.run(draw.act_at(S.rows[name], at[1], at[2]))
+end
+A.enter = A.activate
+
+local function under_mouse(ui)
+  local S, at = ui.state, fn.getmousepos()
+  local name = layout.name_of(S, at.winid)
+  local act = name and at.line > 0 and draw.act_at(S.rows[name], at.line, at.column - 1)
+  if act then
+    return { act = act, thread = S.id, at = { at.line, at.column }, request = type(act) == "table" and S.shown[act[2]] or nil }
+  end
+end
+
+function A.press(ui) ui.state.pressed = under_mouse(ui) end
+
+function A.click(ui)
+  local before, now = ui.state.pressed, under_mouse(ui)
+  ui.state.pressed = nil
+  if not before or not now or before.request ~= now.request or not vim.deep_equal(before, now) then return end
+  -- A quick second click in the same place starts a selection. Here it is just another click.
+  if fn.mode():find("^[vV\22]") then vim.cmd("normal! \27") end
+  ui.run(now.act)
+end
+
+-- Only links that were drawn as links. They are always http or https.
+function A.link(ui)
+  local at = api.nvim_win_get_cursor(0)
+  local seg = draw.at(ui.state.rows[layout.name_of(ui.state, api.nvim_get_current_win())], at[1], at[2])
+  if seg and seg.url and seg.url:find("^https?://") then vim.ui.open(seg.url) end
+end
+
+A["sidebar.toggle"] = function(ui)
+  local S = ui.state
+  S.want_side = not layout.valid(S, "sidebar")
+  screen.relayout(ui.state)
+  if S.want_side then
+    layout.focus(S, "sidebar")
+    layout.reveal(S, "sidebar", S.id)
+  end
+end
+
+A["threadPanel.toggle"] = function(ui)
+  ui.state.want_card = not layout.valid(ui.state, "card")
+  screen.relayout(ui.state)
+end
+
+function A.help(ui) screen.popup(ui.state, "help", function(buf) keys.map(buf, "p", ui.state.config.keys, ui) end) end
+
+---------------------------------------------------------------- thread list
+-- Move to the next row group that does something.
+local function hover(ui, step)
+  local S = ui.state
+  local rows, at = S.rows.sidebar, api.nvim_win_get_cursor(S.win.sidebar)[1]
+  local key = rows[at] and rows[at].key
+  repeat at = at + step until not rows[at] or (rows[at].key and rows[at].key ~= key)
+  if not rows[at] then return end
+  S.hover = rows[at].key
+  screen.redraw(ui.state)
+  layout.reveal(S, "sidebar", S.hover)
+end
+function A.down(ui) hover(ui, 1) end
+function A.up(ui) hover(ui, -1) end
+
+function A.open(ui, id)
+  local S = ui.state
+  layout.close_popup(S)
+  if S.want_side and not layout.wide() then
+    S.want_side = nil
+    screen.relayout(ui.state)
+  end
+  ui.show(id)
+  layout.focus(S, "conversation")
+end
+
+local function step_thread(ui, step)
+  local S, ids, at = ui.state, {}, nil
+  for _, t in ipairs(server.threads()) do
+    if t.id == S.id or not t.settled or S.show_settled then ids[#ids + 1] = t.id end
+    if t.id == S.id then at = #ids end
+  end
+  if #ids > 0 then A.open(ui, ids[at and (at - 1 + step) % #ids + 1 or 1]) end
+end
+A["thread.next"] = function(ui) step_thread(ui, 1) end
+A["thread.previous"] = function(ui) step_thread(ui, -1) end
+
+function A.settled(ui)
+  local S = ui.state
+  S.show_settled = not S.show_settled
+  screen.redraw(ui.state)
+  if S.show_settled then layout.reveal(S, "sidebar", "settled", true) end
+end
+
+A["thread.settle"] = function(ui)
+  local S = ui.state
+  local id, settled = S.id, S.shown_settled
+  if api.nvim_get_current_win() == S.win.sidebar then
+    local act = draw.act_at(S.rows.sidebar, api.nvim_win_get_cursor(0)[1], 0)
+    if type(act) ~= "table" or act[1] ~= "open" then return end
+    if requests.too_soon(S.slid_at) then return end
+    id = act[2]
+    settled = S.listed[id]
+  end
+  local t = id and server.thread(id)
+  if not t or t.settled ~= settled then return screen.redraw(ui.state) end
+  once("settle:" .. id, function(cb) server.settle(id, not settled, cb) end)
+end
+
+A["chat.new"] = function(ui)
+  local S = ui.state
+  local projects = vim.list_extend({}, server.projects())
+  local open = screen.thread(ui.state)
+  for i, p in ipairs(projects) do
+    if open and p.id == open.project_id then table.insert(projects, 1, table.remove(projects, i)) end
+  end
+  local function start(project)
+    if not project or not screen.on_screen(S) then return end
+    A.open(ui, screen.new_id(project.id))
+    layout.focus(ui.state, "input")
+  end
+  if #projects == 0 then return notify("There are no projects yet. Add one in T3 Code.") end
+  if #projects == 1 then return start(projects[1]) end
+  vim.ui.select(projects, { prompt = "New thread in", format_item = function(p) return draw.line(p.title) end }, start)
+end
+
+---------------------------------------------------------------- conversation
+-- For a step, `entry` is the entry that owns it.
+function A.fold(ui, id, open, entry, step)
+  ui.state.folds[id] = open
+  if open then screen.retry(ui.state, step) end
+  ui.state.cache[entry or id] = nil
+  screen.redraw(ui.state)
+end
+
+function A.earlier(ui)
+  local t = screen.thread(ui.state)
+  if t and t.has_earlier then server.load_earlier(t.id, report) end
+end
+
+A["thread.stop"] = function(ui)
+  local t, S = screen.thread(ui.state), ui.state
+  local running = t and (t.status == "working" or t.status == "needs")
+  if S.shown_status ~= (t and t.status) then
+    screen.redraw(ui.state)
+  elseif running then
+    once("stop:" .. t.id, function(cb) server.stop(t.id, cb) end)
+  elseif fn.mode() == "i" then
+    vim.cmd("stopinsert")
+  end
+end
+
+-- The patch in a buffer of its own. No keys, options or colours of ours, so the user's setup for diffs applies.
+A["diff.toggle"] = function(ui)
+  local S = ui.state
+  local t = screen.thread(S)
+  if not t or t.new then return notify("Open a thread first.") end
+  server.diff(t.id, function(err, patch)
+    -- Too late: the user has moved on.
+    if not screen.on_screen(S) or S.id ~= t.id then return end
+    if err then return notify(err) end
+    if fn.mode() == "i" then return end
+    if vim.trim(patch or "") == "" then return notify("This thread has no changes.", vim.log.levels.INFO) end
+    local buf = api.nvim_create_buf(false, true)
+    vim.bo[buf].bufhidden = "wipe"
+    layout.name(buf, "diff")
+    api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(patch:gsub("\n$", ""), "\n", { plain = true }))
+    api.nvim_open_tabpage(buf, true, {})
+    vim.bo[buf].filetype = "diff"
+  end)
+end
+
+local function reply(ui, e, call)
+  local what = "request:" .. e.request_id
+  if requests.busy(what) then return end
+  local function mark(value)
+    requests.set_busy(what, value)
+    if ui.state then ui.state.cache[e.id] = nil end
+    screen.redraw(ui.state)
+  end
+  mark(true)
+  call(function(err)
+    if err then mark(nil) end
+    report(err)
+  end)
+end
+
+-- The request, if it is still as drawn and the user has read it. Otherwise show it.
+local function confirmed(ui, id)
+  local S = ui.state
+  local e, rec, hidden = requests.confirm(S, id)
+  if e then return e end
+  if not rec then return screen.redraw(S) end
+  if hidden then
+    layout.close_popup(S)
+    if S.card_covers and layout.valid(S, "card") then
+      S.want_card = false
+      screen.relayout(S)
+    end
+    requests.reveal(S, rec)
+  end
+  notify("Read the request, then press the key again.", vim.log.levels.INFO)
+end
+
+function A.respond(ui, id, decision)
+  local e, thread = confirmed(ui, id), ui.state.id
+  if e then reply(ui, e, function(cb) server.respond(thread, e.request_id, decision, cb) end) end
+end
+
+function A.answer(ui, id)
+  local e, thread, answers = confirmed(ui, id), ui.state.id, {}
+  if not e then return end
+  for _, q in ipairs(e.questions) do
+    local pick, values = screen.picks(ui.state, id, q.id), {}
+    for i, o in ipairs(q.options) do if pick.chosen[i] then values[#values + 1] = o.value end end
+    if pick.other then values[#values + 1] = pick.other end
+    if #values == 0 then return notify("Answer every question first.") end
+    answers[q.id] = q.multiple and values or values[1]
+  end
+  reply(ui, e, function(cb) server.answer(thread, e.request_id, answers, cb) end)
+end
+
+local function picked(ui, e, q)
+  ui.state.cache[e.id] = nil
+  screen.redraw(ui.state)
+  if #e.questions == 1 and not q.multiple then A.answer(ui, e.id) end
+end
+
+local function question_of(e, id)
+  for _, q in ipairs(e and e.questions or {}) do if q.id == id then return q end end
+end
+
+function A.pick(ui, id, question, option)
+  local e = requests.current(ui.state, id)
+  local q = question_of(e, question)
+  if not q then return screen.redraw(ui.state) end
+  local pick = screen.picks(ui.state, id, question)
+  local on = not pick.chosen[option]
+  if not q.multiple then pick.chosen, pick.other = {}, nil end
+  pick.chosen[option] = on or not q.multiple or nil
+  picked(ui, e, q)
+end
+
+function A.pick_other(ui, id, question)
+  local S = ui.state
+  local e, asked = requests.current(S, id)
+  local q = question_of(e, question)
+  if not q then return screen.redraw(S) end
+  vim.ui.input({ prompt = "Your answer: ", default = screen.picks(ui.state, id, question).other }, function(text)
+    if not text or ui.state ~= S then return end
+    if select(2, requests.current(S, id)) ~= asked then
+      screen.redraw(S)
+      return notify("The question changed, so your answer was not used.", vim.log.levels.WARN)
+    end
+    local pick = screen.picks(ui.state, id, question)
+    pick.other = vim.trim(text) ~= "" and text or nil
+    if pick.other and not q.multiple then pick.chosen = {} end
+    S.cache[e.id] = nil
+    screen.redraw(ui.state)
+    if pick.other then picked(ui, e, q) end
+  end)
+end
+
+function A.accept(ui)
+  local e = requests.target(ui.state, { approval = true, question = true })
+  if not e then return end
+  if e.kind == "approval" then A.respond(ui, e.id, "accept") else A.answer(ui, e.id) end
+end
+
+function A.decline(ui)
+  local e = requests.target(ui.state, { approval = true })
+  if e then A.respond(ui, e.id, "decline") end
+end
+
+---------------------------------------------------------------- message box
+function A.newline() api.nvim_put({ "", "" }, "c", false, true) end
+
+function A.send(ui)
+  local S, buf = ui.state, ui.state.buf.input
+  if fn.pumvisible() == 1 then return api.nvim_feedkeys(vim.keycode("<C-y>"), "n", false) end
+  local text = drafts.text(buf)
+  if not text:find("%S") then return end
+  local id, t = S.id, screen.thread(ui.state)
+  if not t then return notify("Open a thread first.") end
+  -- This thread opened by itself a moment ago, so the key was pressed before it showed.
+  if requests.too_soon(S.auto_at) then return end
+  if requests.busy("send:" .. id) then return notify("Still sending the last message.", vim.log.levels.INFO) end
+  api.nvim_buf_set_lines(buf, 0, -1, false, { "" })
+  S.follow = true
+  local function done(err, created)
+    requests.set_busy("send:" .. id, nil)
+    if err then
+      -- Give the text back, ahead of anything typed since.
+      drafts.append(id, text, true)
+      notify(err)
+    elseif t.new then
+      drafts.move(id, created)
+      if ui.state and ui.state.id == id then ui.show(created) end
+    end
+    screen.redraw(ui.state)
+  end
+  requests.set_busy("send:" .. id, true)
+  if t.new then
+    server.create({ project_id = t.project_id, text = text }, done)
+  else
+    server.send(id, text, done)
+  end
+  screen.redraw(ui.state)
+end
+
+return A

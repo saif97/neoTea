@@ -1,0 +1,64 @@
+local function read(path) return table.concat(vim.fn.readfile(path), "\n") end
+
+local core = { "config", "ws", "entries", "connection", "threads", "view", "api" }
+local ui = { "draw", "highlights", "keys", "stats", "format", "markdown", "layout", "components",
+  "drafts", "requests", "screen", "actions", "init" }
+local function rank(order, name)
+  if name:match("^components%.") then name = "components" end
+  for i, module in ipairs(order) do if module == name then return i end end
+  error("Module missing from SPEC.md map: " .. name)
+end
+
+for _, dir in ipairs({ "neotea", "neotea_ui" }) do
+  for _, path in ipairs(vim.fn.glob("lua/" .. dir .. "/**/*.lua", false, true)) do
+    local name = path:match("^lua/[^/]+/(.+)%.lua$"):gsub("/", ".")
+    local source = read(path)
+    local entry = dir == "neotea" and (name == "init" or name == "health")
+    local order = dir == "neotea" and core or ui
+    local here = not entry and rank(order, name)
+    if dir == "neotea" then
+      for _, term in ipairs({ "neotea_ui", "nvim_open_win", "nvim_set_hl", "extmark" }) do
+        assert(not source:find(term, 1, true), path .. " contains " .. term)
+      end
+    end
+    -- Includes pcall(require, "...") as well as ordinary imports.
+    for dep in source:gmatch([=[require%s*[(,]?%s*["']([^"']+)["']]=]) do
+      local package, target = dep:match("^([%w_]+)%.(.+)$")
+      local allowed
+      if entry then
+        allowed = dep == "neotea.config" or (name == "health" and dep == "neotea.api")
+      elseif dir == "neotea_ui" and package == "neotea" then
+        allowed = target == "config" or (target == "api" and not name:match("^components%."))
+      elseif package == dir then
+        allowed = rank(order, target) < here
+      end
+      assert(allowed, path .. " must not require " .. dep)
+    end
+  end
+end
+
+local mock = dofile("tests/mock_api.lua")
+for name, fn in pairs(require("neotea.api")) do
+  if type(fn) == "function" then
+    assert(type(mock[name]) == "function", "Missing mock_api." .. name)
+    local count = debug.getinfo(fn, "u").nparams
+    assert(debug.getinfo(mock[name], "u").nparams == count, "mock_api." .. name .. " should take " .. count .. " arguments")
+  end
+end
+
+-- T3 commands used here, from packages/contracts/src/keybindings.ts.
+local commands = {
+  "workspace.focusNext", "workspace.focusPrevious", "thread.stop", "thread.next", "thread.previous",
+  "chat.new", "thread.settle", "diff.toggle", "sidebar.toggle", "threadPanel.toggle",
+}
+local actions, keys = require("neotea_ui.actions"), require("neotea_ui.keys")
+for name in pairs(actions) do
+  if name:find(".", 1, true) then assert(vim.list_contains(commands, name), "Unknown T3 command " .. name) end
+end
+
+-- Exercise every mapping, including mouse callbacks, without running the action.
+local function key(_, name) assert(type(actions[name]) == "function", "Missing action " .. name) end
+local set = vim.keymap.set
+vim.keymap.set = function(_, _, callback) callback() end
+for _, area in ipairs({ "s", "c", "i", "p" }) do keys.map(0, area, {}, { key = key }) end
+vim.keymap.set = set

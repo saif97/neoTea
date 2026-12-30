@@ -1,0 +1,449 @@
+-- The whole api from SPEC.md with fake data. Load it with:
+--   package.loaded["neotea.api"] = dofile("tests/mock_api.lua")
+-- Tests read `calls`, set `fail[name] = "message"` or `slow[name] = ms`, and call emit() and stream().
+-- Like the real one: entries load a moment after watch() and unload when it moves on, threads() is a fresh sorted
+-- list, a created thread shows up after its callback, and calls fail at once while offline.
+local M = { calls = {}, fail = {}, slow = {}, watched = nil, delay = 20, step_details = {} }
+local listeners, state = {}, { status = "online" }
+local now = os.time()
+
+local projects = {
+  { id = "p1", title = "recipes", root = "/home/dev/recipes" },
+  { id = "p2", title = "trail-maps", root = "/home/dev/trail-maps" },
+  { id = "p3", title = "Harbor", root = "/home/dev/harbor" },
+  { id = "p4", title = "photo-album", root = "/home/dev/photo-album" },
+}
+local threads, stored = {}, {}
+
+local function thread(id, project, title, fields)
+  local t = vim.tbl_extend("force", {
+    id = id, project_id = projects[project].id, project = projects[project].title, title = title,
+    branch = "main", worktree = false, host = "devbox", status = "idle", settled = false, activity_at = now - 86400 * (#threads - 1),
+    provider = "claude", model = "Opus 5.6", effort = "medium", mode = "Supervised", loaded = false, has_earlier = false, entries = {},
+  }, fields or {})
+  threads[#threads + 1] = t
+  stored[id] = { entries = t.entries, context = t.context, has_earlier = t.has_earlier }
+  t.entries, t.context, t.has_earlier = {}, nil, false
+  return t
+end
+
+thread("t1", 1, "Keep recipes readable when offline", {
+  activity_at = now - 180, context = { used = 84000, max = 1000000 }, changes = { added = 148, removed = 36 }, entries = {
+    { kind = "user", id = "t1u", text = "recipes go blank when i lose signal. can we keep them around?", at = now - 300, attachments = 0 },
+    { kind = "work", id = "t1w", running = false, seconds = 48, steps = {
+      { kind = "read", label = "Read src/recipes/page.ts", status = "completed" },
+      { kind = "read", label = "Read src/recipes/api.ts", status = "completed", detail = "export function load(id) {\n  return get(id)\n}" },
+      { kind = "text", label = "The page **always waits** for the network. Next, a cache.", status = "completed", detail = "" },
+      { kind = "command", label = "git log --oneline -1", status = "completed", detail = "\27[32m a1b2c3d\27[0m Add search" },
+      { kind = "command", label = "npm test", status = "failed", detail = "1 test failed: shows a saved recipe" },
+      { kind = "edit", label = "Edited src/recipes/store.ts", status = "completed", diff = "@@ -1,2 +1,2 @@\n const saved = open()\n-export {}\n+export { saved }" },
+      { kind = "thinking", label = "Thinking", status = "completed", detail = "Pictures can come later." },
+      { kind = "search", label = "Searched for load(", status = "completed" },
+      { kind = "tool", label = "browser: open page", status = "completed" },
+    } },
+    { kind = "assistant", id = "t1a", streaming = false, at = now - 180, text = [[
+**Recipes now open without a connection.** A saved copy shows right away, then updates once you're back online:
+
+- **Saved on the device.** The last 200 recipes you opened stay in a small local store, so opening one never waits for the network.
+- **Clearly marked.** The page says when a copy is older than a day, and offers to refresh it.
+
+The store lives in `src/recipes/store.ts`, so the page only asks for a recipe and doesn't care where it comes from.
+
+```diff
+ export async function open(id) {
+-  return show(await fetchRecipe(id))
++  const saved = await store.get(id)
++  if (saved) show(saved)
++  return show(await store.refresh(id))
+ }
+```
+
+## What happens when you open a recipe
+
+1. **Show:** draw the saved copy, if there is one.
+2. **Fetch:** ask the server for a newer one.
+3. **Replace:** swap it in without moving the page.
+
+All 42 tests pass. Pictures still need a connection. Should I save those too?]] },
+  },
+})
+
+thread("t2", 2, "https://example.com/gpx add an elevation chart", {
+  status = "done", activity_at = now - 3600, changes = { added = 412, removed = 58 }, context = { used = 210000, max = 1000000 }, entries = {
+    { kind = "user", id = "t2u", at = now - 4000, attachments = 2,
+      text = "https://example.com/gpx add an elevation chart to each trail, so i can see where the climbs are" },
+    { kind = "work", id = "t2w", running = false, seconds = 362, steps = {
+      { kind = "tool", label = "Fetched example.com/gpx", status = "completed" },
+      { kind = "edit", label = "Wrote src/trails/ElevationChart.tsx", status = "completed" },
+      { kind = "command", label = "pnpm test --run", status = "completed", detail = "", deferred = true },
+      { kind = "edit", label = "Edited src/trails/index.ts", status = "completed", deferred = true },
+    } },
+    { kind = "assistant", id = "t2a", streaming = false, at = now - 3600, text = [[
+Every trail now has an elevation chart. Move along it to see the same spot on the map.
+
+```diff
+ export function elevation(points) {
+-  return points.map((p) => p.height)
++  if (points.length < 2) return { error: "not enough points" }
++  return smooth(points.map((p) => p.height))
+ }
+```
+
+All 24 tests pass.]] },
+  },
+})
+
+local approval = { kind = "approval", id = "t3q", request_id = "r1", title = "Claude wants to run a command",
+  detail = "go test ./internal/... -run TestServiceTimeout", command = true, pending = true }
+thread("t3", 3, "Let each service set its own timeout", {
+  status = "needs", activity_at = now - 82800, host = "buildbox", branch = "service-timeouts", worktree = true, pr = 57,
+  changes = { added = 96, removed = 14 }, context = { used = 52000, max = 1000000 }, entries = {
+    { kind = "user", id = "t3u", text = "let me set a timeout for each service", at = now - 83000, attachments = 0 },
+    { kind = "work", id = "t3w", running = false, seconds = 160, steps = {
+      { kind = "edit", label = "Edited internal/config/service.go", status = "completed" },
+      { kind = "edit", label = "Edited internal/proxy/dial.go", status = "completed" },
+      { kind = "edit", label = "Edited docs/config.md", status = "completed" },
+    } },
+    { kind = "assistant", id = "t3a", streaming = false, at = 0,
+      text = "Each service now takes a `timeout` setting, which falls back to the global default. I'd like to run the tests before pushing." },
+    approval,
+  },
+})
+
+thread("t4", 1, "Choose how updates reach the app", { status = "needs", provider = "codex", model = "GPT-6 Codex", effort = "xhigh", entries = {
+  { kind = "user", id = "t4u", text = "plan the live updates", at = now - 500, attachments = 0 },
+  { kind = "question", id = "t4q", request_id = "r2", pending = true, questions = {
+    { id = "transport", header = "Transport", text = "Which **transport** should we use?", multiple = false, options = {
+      { label = "WebSocket", description = "Instant, but one more thing to keep running", value = "websocket-value" }, { label = "Polling", description = "Simple, but a little behind", value = "polling-value" } } },
+    { id = "checks", header = "Checks", text = "Which checks should run?", multiple = true, options = {
+      { label = "Unit", description = "", value = "unit-value" }, { label = "UI", description = "", value = "ui-value" }, { label = "Lint", description = "", value = "lint-value" } } },
+  } },
+} })
+
+thread("t5", 4, "Pick a colour for the header", { status = "needs", entries = {
+  { kind = "question", id = "t5q", request_id = "r3", pending = true, questions = {
+    { id = "colour", header = "", text = "Which colour?", multiple = false, options = { { label = "Green", description = "", value = "green-value" }, { label = "Blue", description = "", value = "blue-value" } } },
+  } },
+} })
+
+thread("t6", 4, "Deploy the gallery", { status = "failed", effort = "low", entries = {
+  { kind = "user", id = "t6u", text = "deploy it", at = now - 90000, attachments = 0 },
+  { kind = "note", id = "t6n", text = "Context compacted (189K → 9.8K)" },
+  { kind = "error", id = "t6e", title = "Provider error", text = "The model is overloaded. Try again in a minute." },
+  { kind = "note", id = "t6s", text = "Stopped" },
+  { kind = "approval", id = "t6q", request_id = "r0", title = "Claude wants to run a command", detail = "rm -rf dist", command = true, pending = false, outcome = "declined" },
+} })
+
+M.markdown = [[
+# Heading one
+Text with **bold `code` inside**, *italic*, ~~struck~~, snake_case_name and `a | b`.
+A soft break joins this line.
+
+### Links
+See [the docs](https://neovim.io/doc) or https://example.com/a/very/long/path/that/does/not/fit/on/one/line/at/all/because/it/keeps/going/and/going?with=query&and=more.
+A [local file](/etc/hosts:3) is not a link you can open.
+
+- one
+  - nested **two**
+    - nested three with enough words in it to wrap onto a second line when the window is narrow
+  - back to two
+
+    ```lua
+    local x = "code in a list" -- comment
+    ```
+- [ ] open task
+- [x] done task
+1. first
+2. second
+10. tenth
+
+> A quote that says something.
+>
+> - with a list
+
+| Name | What it does | Size |
+|:-----|--------------|-----:|
+| `draw.lua` | Writes rows to a buffer and keeps the cursor and scroll position on the rows they were on | 300 |
+| `keys.lua` | Maps keys | 80 |
+
+---
+
+```lua
+local function add(a, b)
+  return a + b -- the sum of two numbers, in a comment long enough that it cannot fit on a single line of the conversation at any size
+end
+```
+
+```
+no language: 日本語のテキスト and Ünïcödé
+```
+
+日本語の長い文章は単語の間に空白がないので、どこでも折り返せる必要があります。日本語の長い文章は単語の間に空白がないので、どこでも折り返せる必要があります。
+
+Averyveryverylongwordwithoutanyspacesinitatallthatkeepsgoingandgoinguntilitiswiderthantheconversationcolumnofanywindowsizewetest.]]
+thread("t7", 1, "Write the style guide", { effort = "high", entries = {
+  { kind = "user", id = "t7u", at = now - 700, attachments = 0, text = "show me `everything`\n```lua\nprint('typed')\n```" },
+  { kind = "assistant", id = "t7a", streaming = false, at = now - 600, text = M.markdown },
+} })
+
+thread("t8", 1, "Test the importer", { status = "working", entries = {
+  { kind = "user", id = "t8u", text = "write the tests", at = now - 60, attachments = 0 },
+  { kind = "work", id = "t8w", running = true, seconds = 12, steps = {
+    { kind = "text", label = "I'll start with the drawing helper.", status = "completed", detail = "" },
+    { kind = "read", label = "Read lua/draw.lua", status = "completed" },
+    { kind = "command", label = "make test", status = "running" },
+  } },
+  { kind = "assistant", id = "t8a", text = "Two of the", streaming = true, at = now },
+} })
+
+threads[#threads - 2].branch = nil
+
+local long = {}
+for i = 1, 100 do
+  vim.list_extend(long, {
+    { kind = "user", id = "l" .. i .. "u", text = "message " .. i, at = now - 9000, attachments = 0 },
+    { kind = "work", id = "l" .. i .. "w", running = false, seconds = i, steps = {
+      { kind = "read", label = "Read file" .. i, status = "completed" }, { kind = "command", label = "make " .. i, status = "completed", detail = "ok" } } },
+    { kind = "assistant", id = "l" .. i .. "a", streaming = false, at = now - 9000,
+      text = "Reply " .. i .. " with **bold** and `code`.\n\n- one item that is fairly long\n- another\n\n```lua\nlocal n = " .. i .. "\nreturn n\n```" },
+  })
+end
+thread("long", 2, "Speed up the trail search", { status = "working", has_earlier = true, entries = long })
+
+for i = 1, 39 do
+  thread("s" .. i, i % 4 + 1, "Settled thread number " .. i, { settled = true, activity_at = now - 86400 * i })
+end
+
+---------------------------------------------------------------- the api
+local function find(id)
+  for i, t in ipairs(threads) do if t.id == id then return t, i end end
+end
+
+function M.emit(event, ...)
+  for _, fn in ipairs(vim.tbl_values(listeners[event] or {})) do fn(...) end
+end
+
+function M.set_connection(status, message)
+  state = { status = status, message = message }
+  M.emit("connection")
+end
+
+for _, t in ipairs(threads) do
+  for _, e in ipairs(stored[t.id].entries) do
+    for i, s in ipairs(e.steps or {}) do s.id = e.id .. "-step" .. i end
+  end
+end
+M.step_details["t2w-step3"] = { detail = "Tests  24 passed (24)\nDone in 3.1s" }
+M.step_details["t2w-step4"] = { diff = "@@ -1 +1 @@\n-old line\n+new line" }
+
+-- Record the call, then answer later: with fail[name], or whatever `work` returns.
+local function call(name, args, cb, work)
+  if state.status ~= "online" then return cb("T3 is offline") end
+  M.calls[#M.calls + 1] = { name = name, args = args }
+  vim.defer_fn(function()
+    if M.fail[name] then return cb(M.fail[name]) end
+    cb(nil, work and work())
+  end, M.slow[name] or M.delay)
+end
+
+local function touch(t)
+  M.emit("thread", t.id)
+  M.emit("threads")
+end
+
+function M.start() M.calls[#M.calls + 1] = { name = "start" } end
+function M.shutdown() listeners = {} end
+function M.connection() return state end
+function M.threads()
+  local list = vim.list_extend({}, threads)
+  table.sort(list, function(a, b)
+    if a.activity_at == b.activity_at then return a.id < b.id end
+    return a.activity_at > b.activity_at
+  end)
+  return list
+end
+-- For tests: take a thread away, or put one in.
+function M.remove(id)
+  local t, i = find(id)
+  table.remove(threads, i)
+  M.emit("threads")
+  return t
+end
+function M.projects() return projects end
+function M.thread(id) return (find(id)) end
+
+local function unload(id)
+  local t = id and find(id)
+  if not t or not t.loaded then return end
+  stored[id] = { entries = t.entries, context = t.context, has_earlier = t.has_earlier }
+  t.loaded, t.entries, t.context, t.has_earlier = false, {}, nil, false
+end
+
+local function load(id)
+  vim.defer_fn(function()
+    local t = find(id)
+    if M.watched ~= id or not t or t.loaded then return end
+    t.loaded, t.entries, t.context, t.has_earlier = true, stored[id].entries, stored[id].context, stored[id].has_earlier
+    M.emit("thread", id)
+  end, M.slow.watch or M.delay)
+end
+
+function M.watch(id)
+  if M.watched == id then return end
+  unload(M.watched)
+  M.watched = id
+  local t = id and find(id)
+  if t and t.status == "done" then
+    t.status = "idle"
+    M.emit("threads")
+  end
+  if t then load(id) end
+end
+
+function M.step_detail(id, step_id, cb)
+  call("step_detail", { id, step_id }, cb, function() return M.step_details[step_id] or {} end)
+end
+
+function M.on(event, fn)
+  listeners[event] = listeners[event] or {}
+  local key = {}
+  listeners[event][key] = fn
+  return function() listeners[event][key] = nil end
+end
+
+function M.load_earlier(id, cb)
+  call("load_earlier", { id }, cb, function()
+    local t = find(id)
+    for i = 1, 10 do
+      table.insert(t.entries, 1, { kind = "user", id = "early" .. i, text = "earlier " .. i, at = 0, attachments = 0 })
+    end
+    t.has_earlier = false
+    touch(t)
+  end)
+end
+
+-- Add text to a streaming reply, starting one if needed.
+function M.stream(id, text)
+  local t = find(id)
+  local last = t.entries[#t.entries]
+  if not last or not last.streaming then
+    last = { kind = "assistant", id = id .. "-live" .. #t.entries, text = "", streaming = true, at = os.time() }
+    t.entries[#t.entries + 1] = last
+  end
+  last.text = last.text .. text
+  M.emit("thread", id)
+end
+
+function M.finish(id)
+  local t = find(id)
+  t.status = "done"
+  for _, e in ipairs(t.entries) do
+    if e.streaming then e.streaming = false end
+    if e.kind == "work" then e.running = false end
+  end
+  touch(t)
+end
+
+local reply = "This is a **pretend reply** streaming in, so you can judge how live text feels.\n\n- The view follows while you are at the bottom.\n- `Ctrl-c` stops it.\n\nNo agent ran."
+local function run(t)
+  t.status, t.activity_at = "working", os.time()
+  touch(t)
+  local words = vim.split(reply, " ", { plain = true })
+  local function say(i)
+    if t.status ~= "working" then return end
+    if not words[i] then return M.finish(t.id) end
+    M.stream(t.id, (i > 1 and " " or "") .. words[i])
+    vim.defer_fn(function() say(i + 1) end, 35)
+  end
+  vim.defer_fn(function() say(1) end, 300)
+end
+
+local function add_user(t, text)
+  t.entries[#t.entries + 1] = { kind = "user", id = t.id .. "-sent" .. #t.entries, text = text, at = os.time(), attachments = 0 }
+end
+
+function M.send(id, text, cb)
+  call("send", { id, text }, cb, function()
+    local t = find(id)
+    add_user(t, text)
+    run(t)
+  end)
+end
+
+function M.stop(id, cb)
+  call("stop", { id }, cb, function()
+    local t = find(id)
+    M.finish(id)
+    t.status = "idle"
+    t.entries[#t.entries + 1] = { kind = "note", id = id .. "-stop" .. #t.entries, text = "Stopped" }
+    touch(t)
+  end)
+end
+
+local function settle_request(id, request_id, outcome)
+  local t = find(id)
+  for _, e in ipairs(t.entries) do
+    if e.request_id == request_id then e.pending, e.outcome = false, outcome end
+  end
+  if outcome == "declined" then
+    t.status = "idle"
+    touch(t)
+  else
+    run(t)
+  end
+end
+
+function M.respond(id, request_id, decision, cb)
+  call("respond", { id, request_id, decision }, cb, function() settle_request(id, request_id, decision == "accept" and "approved" or "declined") end)
+end
+
+function M.answer(id, request_id, answers, cb)
+  call("answer", { id, request_id, answers }, cb, function() settle_request(id, request_id, "answered") end)
+end
+
+function M.create(opts, cb)
+  call("create", { opts }, cb, function()
+    local project
+    for i, p in ipairs(projects) do if p.id == opts.project_id then project = i end end
+    local id = "created" .. #threads
+    vim.defer_fn(function()
+      local t = thread(id, project, opts.text, { activity_at = os.time() })
+      add_user(t, opts.text)
+      stored[id].entries, t.entries = t.entries, {}
+      M.emit("threads")
+      if M.watched == id then load(id) end
+      vim.defer_fn(function() run(t) end, 2 * M.delay)
+    end, 2 * M.delay)
+    return id
+  end)
+end
+
+function M.settle(id, settled, cb)
+  call("settle", { id, settled }, cb, function()
+    local t = find(id)
+    t.settled = settled
+    touch(t)
+  end)
+end
+
+M.patch = [[
+diff --git a/lua/draw.lua b/lua/draw.lua
+index 1111111..2222222 100644
+--- a/lua/draw.lua
++++ b/lua/draw.lua
+@@ -1,3 +1,3 @@
+ local M = {}
+--- a removed comment that looks like a header
++-- a new comment
+ return M
+diff --git a/notes.md b/notes.md
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ b/notes.md
+@@ -0,0 +1 @@
++Hello
+]]
+function M.diff(id, cb) call("diff", { id }, cb, function() return find(id).changes and M.patch or "" end) end
+
+return M

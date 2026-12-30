@@ -1,0 +1,211 @@
+-- State to a drawn screen. `S` is the state of one open neotea, made by open() in init.lua.
+local api = vim.api
+local draw, keys, layout = require("neotea_ui.draw"), require("neotea_ui.keys"), require("neotea_ui.layout")
+local requests, server = require("neotea_ui.requests"), require("neotea.api")
+local M = {}
+local hint_ns = api.nvim_create_namespace("neotea-hint")
+local components = {
+  sidebar = require("neotea_ui.components.sidebar"), conversation = require("neotea_ui.components.conversation"),
+  composer = require("neotea_ui.components.composer"), card = require("neotea_ui.components.card"),
+  help = require("neotea_ui.components.help"),
+}
+
+-- The components with the user's replacements merged in.
+function M.parts(replacements)
+  local parts = {}
+  for name, default in pairs(components) do
+    parts[name] = vim.tbl_extend("force", default, replacements[name] or {})
+  end
+  return parts
+end
+
+function M.on_screen(S) return S ~= nil and api.nvim_get_current_tabpage() == S.tab end
+
+---------------------------------------------------------------- what components see
+-- A thread that is not created yet has an id that names its project.
+function M.new_id(project_id) return "new:" .. project_id end
+function M.new_project(id) return id and id:match("^new:(.*)$") end
+
+-- The open thread, or a stand-in for one that is not created yet.
+function M.thread(S)
+  local project_id = M.new_project(S.id)
+  if not project_id then return S.id and server.thread(S.id) end
+  for _, p in ipairs(server.projects()) do
+    if p.id == project_id then
+      return { id = S.id, new = true, starting = requests.busy("send:" .. S.id), title = "New thread", project = p.title,
+        project_id = p.id, status = "idle", loaded = true, entries = {} }
+    end
+  end
+end
+
+-- What the user chose so far: `chosen`, a set of option positions, and `other`, typed text.
+function M.picks(S, entry, question)
+  local all = S.picks
+  all[entry] = all[entry] or {}
+  all[entry][question] = all[entry][question] or { chosen = {} }
+  return all[entry][question]
+end
+
+-- Seconds a run has taken. The server only sends them with an event, so count on from the last one.
+local function elapsed(S, e)
+  if not e.running then return e.seconds or 0 end
+  local clock = S.clocks[e.id]
+  if not clock or clock.seconds ~= e.seconds then
+    clock = { seconds = e.seconds, at = vim.uv.hrtime() }
+    S.clocks[e.id] = clock
+  end
+  return (e.seconds or 0) + math.floor((vim.uv.hrtime() - clock.at) / 1e9)
+end
+
+-- The body of a step. T3 leaves long ones out, so those are fetched when first drawn open, once per status.
+local function body(S, e, step)
+  if not step.deferred then return step end
+  local known = S.bodies[step.id]
+  if known and known.status == step.status then return known end
+  local mine = { status = step.status, loading = true }
+  S.bodies[step.id] = mine
+  server.step_detail(S.id, step.id, vim.schedule_wrap(function(err, result)
+    -- Opening another thread empties S.bodies, so a late reply ends here.
+    if S.bodies[step.id] ~= mine then return end
+    mine.loading = nil
+    if err then mine.error = err else mine.detail, mine.diff = result.detail, result.diff end
+    S.cache[e.id] = nil
+    M.draw(S, "conversation")
+  end))
+  return mine
+end
+
+-- Forget a failed fetch, so that unfolding tries again.
+function M.retry(S, step_id)
+  if step_id and S.bodies[step_id] and S.bodies[step_id].error then S.bodies[step_id] = nil end
+end
+
+local function context(S, name, extra)
+  local win, thread = S.win[name], M.thread(S)
+  return vim.tbl_extend("force", {
+    thread = thread, threads = server.threads(), connection = server.connection(),
+    missing = not thread and S.id ~= nil and S.seen == S.id, creating = not thread and S.id ~= nil and S.seen ~= S.id,
+    width = win and api.nvim_win_get_width(win), height = win and api.nvim_win_get_height(win),
+    pad = S.pad, text_width = S.text_width, compact = S.compact,
+    focused = win == api.nvim_get_current_win(), hover = S.hover, show_settled = S.show_settled,
+    draft_empty = layout.is_empty(S.buf.input), stats = S.stats, cache = S.cache,
+    picks = function(entry, question) return M.picks(S, entry, question) end,
+    answering = function(request_id) return requests.busy("request:" .. request_id) end,
+    elapsed = function(e) return elapsed(S, e) end,
+    body = function(e, step) return body(S, e, step) end,
+    is_open = function(id, default)
+      if S.folds[id] == nil then return default end
+      return S.folds[id]
+    end,
+    key = function(action) return keys.label(action, S.config.keys) end,
+    keys = keys.help(S.config.keys),
+  }, extra or {})
+end
+
+---------------------------------------------------------------- drawing
+local function render(S, name, ctx)
+  local ok, rows = pcall(function()
+    local rows = assert(S.parts[name].render(ctx), "render returned nothing")
+    if S.config.components[name] then
+      for _, row in ipairs(rows) do
+        for _, s in ipairs(row) do assert(not s[1]:find("\n"), "a segment has a line break") end
+      end
+    end
+    return rows
+  end)
+  if ok then return rows end
+  return draw.wrap({ { name .. ": " .. draw.line(rows), "NeoteaRed" } }, ctx.width)
+end
+
+-- Call a component's other function. A broken replacement falls back to the default.
+local function hook(S, name, what, ctx)
+  local ok, result = pcall(S.parts[name][what], ctx)
+  if ok and result then return result end
+  return components[name][what](ctx)
+end
+
+local function refresh(S, name, rows, follow)
+  S.rows[name] = rows
+  draw.refresh(S.win[name], S.buf[name], rows, follow)
+end
+
+local drawers = {}
+
+function drawers.conversation(S, ctx)
+  local win, buf = S.win.conversation, S.buf.conversation
+  local bar = draw.statusline(hook(S, "conversation", "title", ctx))
+  if vim.wo[win].winbar ~= bar then vim.wo[win][0].winbar = bar end
+  -- A reconnect unloads the thread for a moment. Keep showing what was there.
+  if ctx.thread and not ctx.thread.loaded and S.drawn == S.id then return end
+  S.drawn = ctx.thread and ctx.thread.loaded and S.id or nil
+  requests.track(S, ctx.thread)
+  local rows = render(S, "conversation", ctx)
+  local follow = S.follow or api.nvim_win_get_cursor(win)[1] >= api.nvim_buf_line_count(buf)
+  S.follow = false
+  refresh(S, "conversation", rows, follow)
+  S.placed = api.nvim_win_get_cursor(win)
+  requests.place(S)
+end
+
+function drawers.composer(S, ctx)
+  refresh(S, "composer", render(S, "composer", ctx))
+  S.shown_status = ctx.thread and ctx.thread.status
+  S.shown_settled = ctx.thread and ctx.thread.settled
+  api.nvim_buf_clear_namespace(S.buf.input, hint_ns, 0, -1)
+  if ctx.draft_empty then
+    api.nvim_buf_set_extmark(S.buf.input, hint_ns, 0, 0, {
+      virt_text = { { draw.clip(hook(S, "composer", "placeholder", ctx), S.text_width), "NeoteaDim" } }, virt_text_pos = "overlay",
+    })
+  end
+end
+
+function drawers.card(S, ctx)
+  local rows = render(S, "card", ctx)
+  local room = math.max(1, api.nvim_win_get_height(S.win.conversation) - 3)
+  api.nvim_win_set_height(S.win.card, math.max(1, math.min(#rows, room)))
+  refresh(S, "card", rows)
+end
+
+function drawers.sidebar(S, ctx)
+  local win = S.win.sidebar
+  local before = (S.rows.sidebar or {})[api.nvim_win_get_cursor(win)[1]]
+  refresh(S, "sidebar", render(S, "sidebar", ctx))
+  -- `x` must not hit a thread that has just moved under the cursor.
+  local now = S.rows.sidebar[api.nvim_win_get_cursor(win)[1]]
+  if before and now and before.key ~= now.key then S.slid_at = vim.uv.hrtime() end
+  S.listed = {}
+  for _, t in ipairs(ctx.threads) do S.listed[t.id] = t.settled end
+end
+
+function M.draw(S, name)
+  if M.on_screen(S) and layout.valid(S, name) then drawers[name](S, context(S, name)) end
+end
+
+-- `keep_list` leaves the sidebar alone, for changes inside the open thread.
+function M.redraw(S, keep_list)
+  if not M.on_screen(S) then return end
+  if M.thread(S) then S.seen = S.id end
+  for _, name in ipairs({ "conversation", "composer", "card" }) do M.draw(S, name) end
+  if not keep_list then M.draw(S, "sidebar") end
+end
+
+function M.relayout(S)
+  if not M.on_screen(S) then return end
+  local pad, width = S.pad, S.text_width
+  layout.apply(S, function(ctx) return hook(S, "composer", "layout", ctx) end)
+  if S.pad ~= pad or S.text_width ~= width then
+    S.cache = {}
+    requests.forget_read(S)
+  end
+  M.redraw(S)
+  if S.popup then S.popup.draw() end
+end
+
+-- `map(buf)` adds the keys.
+function M.popup(S, name, map)
+  layout.popup(S, name, S.parts[name].width, function(width, height)
+    return render(S, name, context(S, name, { width = width, height = height, focused = true }))
+  end, map)
+end
+
+return M

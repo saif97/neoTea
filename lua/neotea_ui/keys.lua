@@ -1,0 +1,90 @@
+local M = {}
+
+-- A name with a dot is T3's own, from its keybindings.ts. The others are ours.
+-- action, default keys, description, areas (s = threads, c = conversation, i = message box), modes
+local list = {
+  { "workspace.focusNext", "<Tab>", "next area: threads, conversation, message box", "sci" },
+  { "workspace.focusPrevious", "<S-Tab>", "previous area", "sci" },
+  { "write", "i", "write a message", "sc" },
+  { "send", "<CR>", "send the message", "i", { "n", "i" } },
+  { "newline", { "<C-j>", "<S-CR>" }, "new line in the message", "i", "i" },
+  { "leave", "<Esc>", "back to the conversation", "i" },
+  { "activate", "<CR>", "open, unfold or pick what is under the cursor", "scp" },
+  { "enter", "l", "open what is under the cursor", "s" },
+  { "thread.stop", "<C-c>", "stop the agent", "sci", { "n", "i" } },
+  { "accept", "a", "approve a request, or send your answers", "c" },
+  { "decline", "d", "decline a request", "c" },
+  { "thread.next", "]", "next thread", "sci" },
+  { "thread.previous", "[", "previous thread", "sci" },
+  { "down", { "j", "<Down>" }, "down the thread list", "s" },
+  { "up", { "k", "<Up>" }, "up the thread list", "s" },
+  { "chat.new", "gn", "new thread", "sci" },
+  { "thread.settle", "x", "settle the thread, or bring it back", "sc" },
+  { "settled", "gh", "show or hide settled threads", "sci" },
+  { "earlier", "gp", "load earlier messages", "sc" },
+  { "diff.toggle", "gd", "open the thread's changes in a diff buffer", "sci" },
+  { "sidebar.toggle", "gs", "show or hide threads", "sci" },
+  { "threadPanel.toggle", "gc", "show or hide the info card", "sci" },
+  { "help", "?", "show these keys", "sc" },
+  { "close", "q", "close neotea", "sc" },
+}
+
+local function lhs_of(item, user)
+  local lhs = user[item[1]]
+  if lhs == nil then lhs = item[2] end
+  if not lhs then return {} end
+  return type(lhs) == "table" and lhs or { lhs }
+end
+
+local names = { cr = "Enter", ["s-cr"] = "Shift-Enter", esc = "Esc", tab = "Tab", ["s-tab"] = "Shift-Tab" }
+local function pretty(lhs)
+  return (lhs:gsub("<(.-)>", function(key) return names[key:lower()] or key:gsub("^[cC]%-", "Ctrl-") end))
+end
+
+-- The first key of an action as shown on screen, or "" when it has none.
+function M.label(action, user)
+  for _, item in ipairs(list) do
+    if item[1] == action then return pretty(lhs_of(item, user)[1] or "") end
+  end
+end
+
+function M.help(user)
+  local out = {}
+  for _, item in ipairs(list) do
+    local label = M.label(item[1], user)
+    if label ~= "" then out[#out + 1] = { lhs = label, desc = item[3] } end
+  end
+  return out
+end
+
+-- Returns a function that removes the mappings again.
+function M.map(buf, area, user, ui)
+  local undo = {}
+  local function map(modes, lhs, rhs, opts)
+    vim.keymap.set(modes, lhs, rhs, vim.tbl_extend("force", { buffer = buf, nowait = true, silent = true }, opts or {}))
+    undo[#undo + 1] = function() pcall(vim.keymap.del, modes, lhs, { buffer = buf }) end
+  end
+  for _, item in ipairs(list) do
+    if item[4]:find(area) then
+      for _, lhs in ipairs(lhs_of(item, user)) do
+        map(item[5] or "n", lhs, function() ui.key(buf, item[1]) end, { desc = "neotea: " .. item[3] })
+      end
+    end
+  end
+  -- A click counts only if what is under the mouse stays the same from press to release.
+  for _, count in ipairs({ "", "2-", "3-", "4-" }) do
+    local press = "<" .. count .. "LeftMouse>"
+    map({ "n", "i", "x" }, press, function()
+      ui.key(buf, "press")
+      return press
+    end, { expr = true })
+    map({ "n", "i", "x" }, "<" .. count .. "LeftRelease>", function() ui.key(buf, "click") end)
+  end
+  if area ~= "i" then
+    -- Neovim's own gx would open any path or URI in the text.
+    map({ "n", "x" }, "gx", function() ui.key(buf, "link") end, { desc = "neotea: open the web link under the cursor" })
+  end
+  return function() for _, f in ipairs(undo) do f() end end
+end
+
+return M
