@@ -246,6 +246,7 @@ A finished run shows like the web UI: user message, one folded `work` entry, fin
 ## Interface
 
 - Opens in its own tabpage, inside the user's normal config. It must not change global options, colours or windows outside that tab. Closing the tab restores everything.
+- The sidebar opens at `sidebar_width`. Dragging its edge or a window command changes it until neotea closes. A resize caused by the terminal or by `winwidth` does not. `winwidth` and `winheight` never stretch neotea's windows on focus.
 - Components: `sidebar`, `conversation`, `composer`, `card`, `help`. Each is one file returning a table. A user replacement has the same shape. Document the shape in the README.
 - Every action has a named key that the user can change. `lua/neotea_ui/keys.lua` lists them.
 - `find` (ours, `/` in the thread list, `g/` anywhere) offers every thread of every machine through `vim.ui.select` with `kind = "neotea_thread"`. Choosing one opens it, undoing a machine filter or a folded settled group if they hide it.
