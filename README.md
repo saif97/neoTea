@@ -10,7 +10,7 @@ It is plain Lua with no plugin dependencies. It opens in its own tab and leaves 
 
 ## Install
 
-You need Neovim 0.12, a true-colour terminal, and T3 Code running on the same machine.
+You need Neovim 0.12, a true-colour terminal, and T3 Code on this machine or on another one in your Tailscale network.
 
 With [lazy.nvim](https://github.com/folke/lazy.nvim):
 
@@ -34,6 +34,29 @@ require("lualine").setup({ options = { disabled_filetypes = { winbar = { "neotea
 
 Run `:checkhealth neotea` if something is wrong.
 
+## Several machines
+
+List them in `setup()`. One without a `url` is this machine. Without a list, neotea uses this machine only.
+
+```lua
+require("neotea").setup({
+  environments = {
+    { name = "laptop" },
+    { name = "desktop", url = "http://desktop.your-tailnet.ts.net:3773" },
+  },
+})
+```
+
+Then pair with each other machine:
+
+1. T3 must listen on its Tailscale address there: `t3 serve --host $(tailscale ip -4)`. For the background service, put that address in `service.env` as `T3CODE_HOST`, or run `t3 up --lan`, which opens your local network too.
+2. Run `t3 pair --label neotea` there. The link works once, for five minutes.
+3. Run `:NeoteaPair desktop` here and paste the link.
+
+A pairing lasts 30 days. `:checkhealth neotea` says when to pair again.
+
+neotea has no TLS. It only connects to this machine and to Tailscale addresses, where Tailscale encrypts the traffic.
+
 ## Commands
 
 | Command | What it does |
@@ -41,6 +64,7 @@ Run `:checkhealth neotea` if something is wrong.
 | `:Neotea` | Open neotea, or go to its tab |
 | `:NeoteaSend` | Put the selected lines in the message box |
 | `:NeoteaDiff` | Open the thread's changes in a diff buffer |
+| `:NeoteaPair` | Pair with another machine from `setup()` |
 
 ## Keys
 
@@ -156,7 +180,8 @@ action  = { "open", thread_id }  -- a name from actions.lua with its arguments, 
 
 | Field | What it is |
 |---|---|
-| `thread`, `threads`, `connection` | Data from the API in [SPEC.md](SPEC.md) |
+| `thread`, `threads` | Data from the API in [SPEC.md](SPEC.md) |
+| `connection` | The open thread's environment, or the best connected one |
 | `width`, `height`, `focused` | The component's window. For `help`, `height` is the most that fits |
 | `pad`, `text_width` | Left margin and width of the text column |
 | `stats` | `cpu` (0 to 1), and `memory` and `disk` as `{ used, total }` in bytes |

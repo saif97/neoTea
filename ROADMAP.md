@@ -8,12 +8,12 @@ Live threads, streaming, send and steer, stop, approve and decline, questions, n
 
 ## Now: several machines
 
-Essential for daily use, and it changes the core, so it comes before other features.
+Essential for daily use, so it comes before other features. The core is done: connections, routing, pairing and `setup()`. The interface still needs a filter by machine and a machine choice for new threads.
 
 - Connect to several T3 environments at once, each with its own token and status. One going offline doesn't affect the others.
 - One thread list for all of them, showing each thread's machine, with a way to show only one.
 - Everything on a thread goes to the machine it lives on. A new thread asks which machine and project.
-- Machines are listed in `setup()`. Pair once with a link from `t3 pair`.
+- Machines are listed in `setup()`. Pair with a link from `t3 pair`, again every 30 days. Renewing by itself needs DPoP.
 - Reach them over Tailscale. Plain HTTP is allowed only on this machine and on tailnet addresses, because Tailscale encrypts the traffic.
 - Not now: T3 Connect, SSH, LAN and public HTTPS.
 
