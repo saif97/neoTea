@@ -18,7 +18,8 @@ for _, dir in ipairs({ "neotea", "neotea_ui" }) do
     local here = not entry and rank(order, name)
     if dir == "neotea" then
       for _, term in ipairs({ "neotea_ui", "nvim_open_win", "nvim_set_hl", "extmark" }) do
-        assert(not source:find(term, 1, true), path .. " contains " .. term)
+        -- init.lua holds the functions a config calls, which hand over to the interface.
+        assert(not source:find(term, 1, true) or (name == "init" and term == "neotea_ui"), path .. " contains " .. term)
       end
       -- One place to check where a socket goes.
       assert(name == "http" or not source:find("new_tcp", 1, true), path .. " opens a socket")
@@ -28,7 +29,7 @@ for _, dir in ipairs({ "neotea", "neotea_ui" }) do
       local package, target = dep:match("^([%w_]+)%.(.+)$")
       local allowed
       if entry then
-        allowed = dep == "neotea.config" or (name == "health" and dep == "neotea.api")
+        allowed = dep == "neotea.config" or (name == "health" and dep == "neotea.api") or (name == "init" and dep == "neotea_ui")
       elseif dir == "neotea_ui" and package == "neotea" then
         allowed = target == "config" or (target == "api" and not name:match("^components%."))
       elseif package == dir then
@@ -63,5 +64,5 @@ end
 local function key(_, name) assert(type(actions[name]) == "function", "Missing action " .. name) end
 local set = vim.keymap.set
 vim.keymap.set = function(_, _, callback) callback() end
-for _, area in ipairs({ "s", "c", "i", "p" }) do keys.map(0, area, {}, { key = key }) end
+for _, area in ipairs({ "s", "c", "i", "p", "a" }) do keys.map(0, area, {}, { key = key }) end
 vim.keymap.set = set

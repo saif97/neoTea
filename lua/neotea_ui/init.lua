@@ -150,6 +150,10 @@ local function autocmds(S)
   on("WinEnter", function()
     if S.busy or not screen.on_screen(S) then return end
     local name = layout.name_of(S, api.nvim_get_current_win())
+    if name == "composer" and S.want_strip then
+      S.want_strip = nil
+      return
+    end
     if name == "composer" then return later(function() layout.focus(S, "input") end)() end
     if name and name ~= "input" and fn.mode() == "i" then vim.cmd("stopinsert") end
     screen.draw(S, "sidebar")
@@ -183,7 +187,7 @@ local function start(S)
   S.parts = screen.parts(S.config.components)
   local foreign = highlights.apply(S.config.highlights)
   if #foreign > 0 then layout.notify("ignored highlights that don't start with Neotea: " .. table.concat(foreign, ", "), vim.log.levels.WARN) end
-  for name, area in pairs({ sidebar = "s", conversation = "c", composer = "-", card = "-" }) do
+  for name, area in pairs({ sidebar = "s", conversation = "c", composer = "a", card = "-" }) do
     S.buf[name] = layout.buffer(name)
     keys.map(S.buf[name], area, S.config.keys, M)
   end
@@ -199,6 +203,7 @@ local function start(S)
     server.on("environments", function() changed("connection") end),
     server.on("threads", function() changed("threads") end),
     server.on("thread", function(id) if id == S.id then changed("thread") end end),
+    server.on("attachment", function() changed("thread") end),
   }
   server.start()
   open_first()
@@ -250,6 +255,20 @@ function M.attach_selection(lines, filetype, path, first_line)
   api.nvim_win_set_cursor(S.win.input, { api.nvim_buf_line_count(S.buf.input), 0 })
   layout.focus(S, "input")
   screen.redraw(M.state)
+end
+
+-- Attach a file to the draft of the open thread. Without a path, the file of the buffer this is called from.
+function M.attach(path)
+  if not path or path == "" then
+    local buf = api.nvim_get_current_buf()
+    path = vim.bo[buf].buftype == "" and api.nvim_buf_get_name(buf) or ""
+    if path == "" then return layout.notify("this buffer has no file to attach", vim.log.levels.WARN) end
+  end
+  M.open()
+  local S = M.state
+  if not S then return end
+  actions.attach(M, path)
+  layout.focus(S, "input")
 end
 
 -- Pair with another machine. The link is a secret: inputsecret() hides it and keeps it out of the history.

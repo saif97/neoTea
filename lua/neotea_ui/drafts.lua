@@ -4,6 +4,7 @@ local layout = require("neotea_ui.layout")
 local M = {}
 local drafts = {} -- thread id -> buffer, "" for text typed before any thread is open
 local choices = {} -- id of a thread not created yet -> { model, effort, mode }: what was chosen for it, as the api gave it out
+local held = {} -- thread id -> attachments: files that go with the draft, to the machine of that thread
 
 function M.text(buf) return table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), "\n") end
 
@@ -31,6 +32,18 @@ function M.append(id, text, before)
   api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   for _, win in ipairs(fn.win_findbuf(buf)) do api.nvim_win_set_cursor(win, { #lines, #lines[#lines] }) end
 end
+
+-- The attachments of a draft, in the order they were added. Add and remove through attached() and detached().
+function M.attachments(id) return held[id] or {} end
+function M.attached(id, a) held[id] = vim.list_extend(held[id] or {}, { a }) end
+function M.detached(id, a)
+  for i, other in ipairs(held[id] or {}) do
+    if other == a then table.remove(held[id], i) end
+  end
+  if held[id] and #held[id] == 0 then held[id] = nil end
+end
+-- They were sent, and the api has deleted them.
+function M.clear(id) held[id] = nil end
 
 -- What was chosen for a thread that is not created yet.
 function M.choice(id) return choices[id] or {} end
@@ -71,11 +84,11 @@ end
 function M.drop_empty()
   for id, buf in pairs(drafts) do
     local valid = api.nvim_buf_is_valid(buf)
-    if valid and layout.is_empty(buf) then
+    if valid and layout.is_empty(buf) and not held[id] then
       api.nvim_buf_delete(buf, { force = true })
       valid = false
     end
-    if not valid then drafts[id], choices[id] = nil, nil end
+    if not valid then drafts[id], choices[id], held[id] = nil, nil, nil end
   end
 end
 

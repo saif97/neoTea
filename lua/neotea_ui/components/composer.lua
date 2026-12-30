@@ -2,12 +2,28 @@ local draw, format = require("neotea_ui.draw"), require("neotea_ui.format")
 local M = {}
 
 -- Where the message box sits inside the frame that render() draws.
+-- `strip` is how many rows of attachments sit above the message box.
 function M.layout(ctx)
-  local height = ctx.compact and 1 or 3
+  local height, strip = ctx.compact and 1 or 3, ctx.strip or 0
   return {
-    height = height + (ctx.compact and 2 or 4),
-    input = { row = 1, col = ctx.pad, width = ctx.text_width, height = height },
+    height = height + (ctx.compact and 2 or 4) + strip,
+    input = { row = 1 + strip, col = ctx.pad, width = ctx.text_width, height = height },
   }
+end
+
+-- At most this many rows of attachments show. More are counted in the last one.
+M.max_strip = 5
+
+local states = { reading = "reading", ready = "ready", failed = "failed" }
+-- One attachment as a row: name and size, then how it stands. The name is the user's own, but still clean it.
+local function attachment(a, tw)
+  local state, tone = states[a.state], a.state == "ready" and "NeoteaGreen" or a.state == "failed" and "NeoteaRed" or "NeoteaMuted"
+  if a.state == "uploading" then state = ("uploading %d%%"):format(math.floor((a.progress or 0) * 100)) end
+  if a.state == "failed" then state = "failed: " .. draw.line(a.error or "") end
+  state = draw.clip(state, math.max(10, math.floor(tw / 2)))
+  local size = "  " .. format.size(a.size)
+  local name = draw.clip(draw.line(a.name), math.max(4, tw - draw.width(state) - #size - 5))
+  return draw.spread(tw, { { "▣ ", "NeoteaDim" }, { name, "NeoteaText" }, { size, "NeoteaMuted" } }, { { state .. " ", tone } })
 end
 
 function M.placeholder(ctx)
@@ -46,6 +62,17 @@ function M.render(ctx)
     local label = draw.clip((" %d queued · %s "):format(#t.queue, ctx.key("queued")), tw)
     rows[1] = { left, { "╭─", "NeoteaBorder" }, { label, "NeoteaText", act = { "queued" } },
       { ("─"):rep(tw + 1 - draw.width(label)) .. "╮", "NeoteaBorder" } }
+  end
+  local files = ctx.attachments or {}
+  for i = 1, math.min(#files, M.max_strip) do
+    local row
+    if #files > M.max_strip and i == M.max_strip then
+      row = framed(draw.spread(tw, { { ("… and %d more"):format(#files - M.max_strip + 1), "NeoteaMuted" } }))
+    else
+      row = framed(attachment(files[i], tw))
+      row.key, row.act = files[i].id, { "open_attachment", files[i].id }
+    end
+    rows[#rows + 1] = row
   end
   for _ = 1, M.layout(ctx).input.height do rows[#rows + 1] = framed(draw.spread(tw, {})) end
   if not ctx.compact then

@@ -1,18 +1,21 @@
 local M = {}
 
 -- A name with a dot is T3's own, from its keybindings.ts. The others are ours.
--- action, default keys, description, areas (s = threads, c = conversation, i = message box), modes
+-- action, default keys, description, areas (s = threads, c = conversation, i = message box, a = attachments), modes
 local list = {
   { "workspace.focusNext", "<Tab>", "next area: threads, conversation, message box", "sci" },
   { "workspace.focusPrevious", "<S-Tab>", "previous area", "sci" },
-  { "write", "i", "write a message", "sc" },
+  { "write", "i", "write a message", "sca" },
   { "send", "<CR>", "send the message", "i", { "n", "i" } },
   { "complete", "<C-Space>", "complete @files, /commands or $skills", "i", "i" },
   { "queue", "<C-s>", "queue for the next turn", "i", { "n", "i" } },
   { "queued", "gq", "edit, send or remove a queued message", "sci" },
+  { "pasteImage", "gy", "attach the image on the clipboard", "scia" },
+  { "attachments", "gl", "go to the attachments above the message box", "sci" },
+  { "detach", { "x", "dd" }, "remove the attachment under the cursor", "a" },
   { "newline", { "<C-j>", "<S-CR>" }, "new line in the message", "i", "i" },
   { "leave", "<Esc>", "back to the conversation", "i" },
-  { "activate", "<CR>", "open, unfold or pick what is under the cursor", "scp" },
+  { "activate", "<CR>", "open, unfold or pick what is under the cursor", "scpa" },
   { "enter", "l", "open what is under the cursor", "s" },
   { "thread.stop", "<C-c>", "stop the agent", "sci", { "n", "i" } },
   { "accept", "a", "approve a request, or send your answers", "c" },
@@ -34,8 +37,8 @@ local list = {
   { "diff.toggle", "gd", "open the thread's changes in a diff buffer", "sci" },
   { "sidebar.toggle", "gs", "show or hide threads", "sci" },
   { "threadPanel.toggle", "gc", "show or hide the info card", "sci" },
-  { "help", "?", "show these keys", "sc" },
-  { "close", "q", "close neotea", "sc" },
+  { "help", "?", "show these keys", "sca" },
+  { "close", "q", "close neotea", "sca" },
 }
 
 local function lhs_of(item, user)

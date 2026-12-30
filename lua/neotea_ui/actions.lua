@@ -423,6 +423,77 @@ function A.decline(ui)
   if e then A.respond(ui, e.id, "decline") end
 end
 
+---------------------------------------------------------------- attachments
+-- They belong to the draft of the thread that was open, and go to that thread's machine. A thread that is not created
+-- yet asks for its project's.
+local function attachments_of(ui)
+  local S = ui.state
+  return drafts.attachments(S.id or ""), S.id and requests.busy("send:" .. S.id)
+end
+
+-- Attach a file to the open thread's draft, or the image on the clipboard when there is no path. Pass paths as they are.
+function A.attach(ui, path)
+  local S, t = ui.state, screen.thread(ui.state)
+  if not t then return notify("Open a thread first.") end
+  if offline(t) then return end
+  local id, list, sending = S.id, attachments_of(ui)
+  if sending then return notify("Still sending the last message.", vim.log.levels.INFO) end
+  local function added(err, a)
+    if err then return notify(err) end
+    drafts.attached(id, a)
+    screen.redraw(ui.state)
+  end
+  once("attach:" .. id, function(cb)
+    local target = t.new and t.project_id or t.id
+    local function finished(err, a)
+      cb()
+      added(err, a)
+    end
+    if path then server.attach(target, path, list, finished) else server.attach_clipboard(target, list, finished) end
+  end)
+end
+function A.pasteImage(ui) A.attach(ui) end
+
+-- Go to the rows of attachments, where Enter opens a file and x removes it.
+function A.attachments(ui)
+  local S = ui.state
+  if #attachments_of(ui) == 0 then return notify("Nothing is attached.", vim.log.levels.INFO) end
+  if not layout.valid(S, "composer") then return end
+  S.want_strip = true
+  layout.focus(S, "composer")
+  api.nvim_win_set_cursor(S.win.composer, { 2, 0 })
+end
+
+local function under_cursor(ui)
+  local S = ui.state
+  local row = (S.rows.composer or {})[api.nvim_win_get_cursor(0)[1]]
+  for _, a in ipairs(attachments_of(ui)) do
+    if row and a.id == row.key then return a end
+  end
+end
+
+-- A file opens in Neovim, and an image in the system's viewer.
+function A.open_attachment(ui, id)
+  for _, a in ipairs(attachments_of(ui)) do
+    if a.id == id then
+      if not vim.uv.fs_stat(a.path) then return notify("'" .. draw.line(a.name) .. "' is gone.") end
+      if a.kind ~= "image" then return vim.cmd.tabedit(fn.fnameescape(a.path)) end
+      local _, err = vim.ui.open(a.path)
+      return report(err)
+    end
+  end
+end
+
+function A.detach(ui)
+  local S, a = ui.state, under_cursor(ui)
+  if not a then return end
+  if select(2, attachments_of(ui)) then return notify("Still sending the last message.", vim.log.levels.INFO) end
+  server.detach(a)
+  drafts.detached(S.id, a)
+  if #drafts.attachments(S.id) == 0 then layout.focus(S, "input") end
+  screen.redraw(S)
+end
+
 ---------------------------------------------------------------- message box
 function A.newline() api.nvim_put({ "", "" }, "c", false, true) end
 
@@ -433,8 +504,8 @@ function A.queue(ui) A.send(ui, true) end
 function A.send(ui, queued)
   local S, buf = ui.state, ui.state.buf.input
   if fn.pumvisible() == 1 then return api.nvim_feedkeys(vim.keycode("<C-y>"), "n", false) end
-  local text = drafts.text(buf)
-  if not text:find("%S") then return end
+  local text, files = drafts.text(buf), vim.list_slice(S.id and drafts.attachments(S.id) or {})
+  if not text:find("%S") and #files == 0 then return end
   local id, t = S.id, screen.thread(ui.state)
   if not t then return notify("Open a thread first.") end
   if offline(t) then return end
@@ -447,22 +518,26 @@ function A.send(ui, queued)
   local function done(err, created)
     requests.set_busy("send:" .. id, nil)
     if err then
-      -- Give the text back, ahead of anything typed since.
-      drafts.append(id, text, true)
+      -- Give the text back, ahead of anything typed since. The attachments never left the draft.
+      if text:find("%S") then drafts.append(id, text, true) end
       notify(err)
-    elseif t.new then
-      drafts.move(id, created)
-      if ui.state and ui.state.id == id then ui.show(created) end
+    else
+      drafts.clear(id)
+      if t.new then
+        drafts.move(id, created)
+        if ui.state and ui.state.id == id then ui.show(created) end
+      end
     end
     screen.redraw(ui.state)
   end
   requests.set_busy("send:" .. id, true)
   if t.new then
     local pick = drafts.ids(id)
-    server.create({ project_id = t.project_id, text = text, model = pick.model, effort = pick.effort, mode = pick.mode }, done)
+    server.create({ project_id = t.project_id, text = text, model = pick.model, effort = pick.effort, mode = pick.mode,
+      attachments = #files > 0 and files or nil }, done)
   else
     local send = queued and server.queue or server.send
-    send(id, text, done)
+    send(id, text, done, #files > 0 and files or nil)
   end
   screen.redraw(ui.state)
 end
