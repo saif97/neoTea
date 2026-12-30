@@ -9,6 +9,7 @@ M.defaults = {
   Dim = { fg = "#5a5a5a" }, Line = { fg = "#2b2b2b" }, Heading = { fg = "#fafafa", bold = true },
   Link = { fg = "#60a5fa", underline = true }, Code = { fg = "#ededed", bg = "#1e1e1e" },
   Green = { fg = "#10b981" }, Red = { fg = "#f87171" }, Amber = { fg = "#f59e0b" }, Blue = { fg = "#60a5fa" },
+  Escape = { fg = "#f59e0b", underline = true },
   Claude = { fg = "#d97757" },
   -- Fills. Each gets an Edge group in the same colour for its half-block border.
   SelectedBg = { bg = "#1f2121" }, HoverBg = { bg = "#131414" }, UserBg = { bg = "#1a1a1a" },

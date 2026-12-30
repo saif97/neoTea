@@ -48,12 +48,13 @@ local function invisible(n)
 end
 
 local function request_text(text, single_line)
-  local out, from, marks = {}, 1, 0
+  local out, from, marks, size, escapes = {}, 1, 0, 0, nil
   local special = single_line and "[%z\1-\31\127-\255]" or "[%z\1-\9\11-\31\127-\255]"
   while true do
     local i = text:find(special, from)
     if not i then break end
     out[#out + 1] = text:sub(from, i - 1)
+    size = size + i - from
     local b = text:byte(i)
     if i > from or b < 194 then marks = 0 end
     local shown = b == 10 and "\\n" or b == 9 and "\\t" or ("\\x%02x"):format(b)
@@ -69,10 +70,18 @@ local function request_text(text, single_line)
         from = i + #char
       end
     end
+    -- Only generated escapes start with a backslash in this branch.
+    if shown:sub(1, 1) == "\\" then
+      escapes = escapes or {}
+      local last = escapes[#escapes]
+      if last and last[2] == size then last[2] = size + #shown
+      else escapes[#escapes + 1] = { size + 1, size + #shown } end
+    end
+    size = size + #shown
     out[#out + 1] = shown
   end
   out[#out + 1] = text:sub(from)
-  return table.concat(out)
+  return table.concat(out), escapes
 end
 
 -- Keep at most one rendering per field while its source item, question
@@ -84,10 +93,15 @@ local function field(dest, source, key, raw, single_line)
   if not cache then cache = {}; request_fields[source] = cache end
   local saved = cache[key]
   if not saved or saved.raw ~= raw then
-    saved = { raw = raw, text = request_text(raw, single_line) }
+    saved = { raw = raw }
+    saved.text, saved.escapes = request_text(raw, single_line)
     cache[key] = saved
   end
   dest[key] = saved.text
+  if saved.escapes then
+    dest.escapes = dest.escapes or {}
+    dest.escapes[key] = saved.escapes
+  end
 end
 
 local function answer_text(q, value)

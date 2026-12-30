@@ -131,7 +131,8 @@ thread("t6", 4, "Deploy the gallery", { status = "failed", effort = "low", entri
   { kind = "note", id = "t6n", text = "Context compacted (189K → 9.8K)" },
   { kind = "error", id = "t6e", title = "Provider error", text = "The model is overloaded. Try again in a minute." },
   { kind = "note", id = "t6s", text = "Stopped" },
-  { kind = "approval", id = "t6q", request_id = "r0", title = "Claude wants to run a command", notes = "Reason: Clean build", detail = "rm -rf dist", command = true, pending = false, outcome = "declined" },
+  { kind = "approval", id = "t6q", request_id = "r0", title = "Claude wants to run a command", notes = "Reason: Clean\\tbuild",
+    escapes = { notes = { { 14, 15 } } }, detail = "rm -rf dist", command = true, pending = false, outcome = "declined" },
 } })
 
 M.markdown = [[

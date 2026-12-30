@@ -115,14 +115,17 @@ Entry =
     { kind = "user", id, text, at, attachments = n }
   | { kind = "assistant", id, text, at, streaming }
   | { kind = "work", id, running, seconds, steps = Step[] }
-  | { kind = "approval", id, request_id, title, detail, notes, command, pending, outcome }
+  | { kind = "approval", id, request_id, title, detail, notes, escapes, command, pending, outcome }
       -- notes: optional lines for the app, reason, full access override and option warnings.
       -- command: detail is a shell command. outcome: "approved"|"declined"|"closed", nil while pending
   | { kind = "question", id, request_id, questions, pending, outcome }
-      -- questions: { id, header, text, options = { label, description, value, display_value }[], multiple, required, custom, minimum, maximum, answer }[]
+      -- questions: { id, header, text, options = { label, description, value, display_value, escapes }[], escapes, multiple, required, custom, minimum, maximum, answer }[]
       -- value: opaque, sent back by api.answer. display_value: escaped when different from label. outcome: "answered"|"closed", nil while pending
   | { kind = "error", id, title, text }
   | { kind = "note", id, text }            -- "Context compacted (189K → 9.8K)", "Stopped"
+
+-- On approvals, questions and options, escapes optionally maps each field name to
+-- { first, last }[] of generated escapes, in 1-based inclusive bytes of the displayed string.
 
 Step = { id, kind = "command"|"edit"|"read"|"search"|"tool"|"thinking"|"text", label, status, detail, diff, deferred }
   -- status: T3's own, "pending"|"running"|"waiting"|"completed"|"failed"|"cancelled"|"interrupted"
