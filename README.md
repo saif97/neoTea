@@ -65,7 +65,7 @@ The thread list shows the threads of every machine, newest first. Each thread na
 
 Press `gm` to show one machine or all. Your own picker opens, because neotea uses `vim.ui.select`. The name of the shown machine stands beside `neotea` at the top of the list. The choice stays until you close neotea.
 
-The top of the list also counts the machines that are not online, such as `2 offline`. `gm` says which ones, and why: the error, or the command to pair, such as `:NeoteaPair desktop`. When the open thread's machine is not online, the frame of the message box says so.
+`gm` also says which machines are not online, and why: the error, or the command to pair, such as `:NeoteaPair desktop`. When the open thread's machine is not online, the frame of the message box says so.
 
 Threads of a machine that is not online keep their place and show what was last known. One that was working says Offline or Connecting instead, since whether it still works is unknown. Sending, approving or stopping there says the machine is offline. Your draft stays.
 

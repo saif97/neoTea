@@ -48,8 +48,7 @@ local function header(ctx, action, title, count, open)
   return line(ctx, action, { action }, { { title, "NeoteaMuted" } }, { { count .. (open and "  ⌄" or "  ›"), "NeoteaMuted" } })
 end
 
--- The name, or with several machines also the one shown and how many are not online. Always one row, so that a
--- machine that comes or goes never moves the list.
+-- The name, and with several machines the one shown, if not all. A click opens the picker, which says how each one is.
 local function title(ctx)
   if not ctx.several then
     local status = ctx.connection.status
@@ -57,14 +56,9 @@ local function title(ctx)
       status ~= "online" and { status .. "  ", status == "connecting" and "NeoteaDim" or "NeoteaAmber" } or { "" },
     })
   end
-  local name, down, connecting = { { "neo", "NeoteaBold" }, { "tea", "NeoteaMuted" } }, 0, false
-  for _, m in ipairs(ctx.machines) do
-    if m.status == "connecting" then connecting = true elseif m.status ~= "online" then down = down + 1 end
-  end
+  local name = { { "neo", "NeoteaBold" }, { "tea", "NeoteaMuted" } }
   if ctx.machine then name[3] = { " · " .. draw.line(ctx.machine.name), "NeoteaMuted" } end
-  return line(ctx, "machine", { "machine" }, name, {
-    down > 0 and { down .. " offline", "NeoteaAmber" } or connecting and { "connecting", "NeoteaDim" } or { "" },
-  })
+  return line(ctx, "machine", { "machine" }, name)
 end
 
 function M.render(ctx)
