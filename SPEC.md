@@ -27,12 +27,13 @@ Each module has one job and requires only modules above it in its table.
 |---|---|
 | `config` | Options and their defaults, the only copy |
 | `ws` | WebSocket frames |
-| `http` | The only place that opens a socket: address check, HTTP requests, WebSocket upgrade |
+| `http` | The only place that opens a socket: address check, HTTP requests, streamed uploads, WebSocket upgrade |
 | `entries` | T3 items to entries and steps |
 | `connection` | One environment's connection: token, identity check, pairing, requests, streams, reconnecting |
 | `models` | What may be chosen on one machine, and T3's defaults for a new thread: models, effort levels, permission modes. No I/O |
 | `threads` | T3 thread rows to one store per environment, and the merged list. No I/O |
 | `view` | One thread's snapshot, events and history pages to its content. No I/O |
+| `attachments` | Local files to attach: T3's limits, reading in chunks, the hash, the clipboard. No sockets |
 | `api` | The contract below: routes every call to its environment by id |
 
 | `lua/neotea_ui/` | Job |
@@ -40,7 +41,7 @@ Each module has one job and requires only modules above it in its table.
 | `draw`, `highlights`, `keys`, `stats`, `format`, `markdown` | Drawing and formatting helpers |
 | `layout` | Windows and popups |
 | `components/*` | Context to rows. No API calls |
-| `drafts` | Message buffers, which outlive the tab |
+| `drafts` | Message buffers and their attachments, which outlive the tab |
 | `requests` | Whether a request on screen may be answered |
 | `screen` | State to a drawn screen |
 | `find` | Find a thread: all threads in `vim.ui.select` |
@@ -51,7 +52,7 @@ Each module has one job and requires only modules above it in its table.
 
 `tests/core_boundaries.lua` enforces these rules.
 
-`plugin/neotea.lua` defines the commands and loads nothing else until one is used.
+`plugin/neotea.lua` defines the commands and loads nothing else until one is used. `lua/neotea/init.lua` holds `setup()` and the functions a config calls, and loads the interface only when one runs.
 
 ## Setup
 
@@ -73,7 +74,9 @@ require("neotea").setup({
 })
 ```
 
-Commands: `:Neotea` (open or focus), `:NeoteaSend` (takes a range: attach the selection to the message box), `:NeoteaFind` (find a thread), `:NeoteaDiff` (the open thread's patch in a normal buffer with `filetype=diff`), `:NeoteaPair [name]` (pair with another machine; asks for the link in a hidden prompt), `:checkhealth neotea`.
+Commands: `:Neotea` (open or focus), `:NeoteaSend` (takes a range: put the selection in the message box), `:NeoteaAttach [path]` (attach a file to the open thread's draft: the current buffer's file without a path; completes files), `:NeoteaFind` (find a thread), `:NeoteaDiff` (the open thread's patch in a normal buffer with `filetype=diff`), `:NeoteaPair [name]` (pair with another machine; asks for the link in a hidden prompt), `:checkhealth neotea`.
+
+`require("neotea").attach(path)` does what `:NeoteaAttach path` does, for file explorers. Without a path it takes the current buffer's file.
 
 ## API: the contract between the directories
 
@@ -93,20 +96,45 @@ api.watch(id)                    -- keep this thread's entries live; replaces th
 api.on(event, fn)                -- returns an unsubscribe function
                                  -- "environments" (), "threads" (), "thread" (id)
 api.load_earlier(id, cb)
-api.send(id, text, cb)           -- starts a turn, or steers the running one
-api.queue(id, text, cb)          -- queue after the active turn on an existing thread
+api.send(id, text, cb, attachments)   -- starts a turn, or steers the running one. `attachments` (optional) go with it, see below
+api.queue(id, text, cb, attachments)  -- queue after the active turn on an existing thread
 api.queued(id, run, action, value, cb)  -- run = queue item id. "edit" takes text, "steer" takes the active run id, "start" and "cancel" take nil
 api.complete(id, choice, prefix, query, cb)  -- id and choice as for options(). "@", "/" or "$". Query excludes prefix. Returns { word, menu? }[]
 api.stop(id, cb)
 api.respond(id, request_id, decision, cb)   -- "accept" | "decline"
 api.answer(id, request_id, answers, cb)     -- answers: question id -> an option's value or typed text, or a list of them
-api.create({ project_id, text, model, effort, mode }, cb)  -- result: thread id. The last three are ids from options(), or nil for T3's defaults
+api.create({ project_id, text, model, effort, mode, attachments }, cb)  -- result: thread id. model, effort and mode are ids from options(), or nil for T3's defaults
 api.options(id, choice, cb)      -- what may be chosen for a thread, or for a new one on a project; see below
 api.choose(id, what, value, cb)  -- what = "model"|"effort"|"mode"; value is an id from options(); on an open thread. cb(err, note)
 api.settle(id, settled, cb)
 api.step_detail(id, step_id, cb) -- result: { detail, diff }; for a step with `deferred`
 api.diff(id, cb)                 -- result: unified patch text for the whole thread
+api.attach(id, path, current, cb)       -- read a file for a thread, or for a project that has no thread yet. current = what the draft holds
+api.attach_clipboard(id, current, cb)   -- the same for the image on the clipboard
+api.detach(attachment)           -- take one off: stops it and deletes it on its machine
+-- also the event "attachment" (attachment): its state or progress changed
 ```
+
+### Attachments
+
+`attach(id, path, current, cb)` first refuses what T3 would, with T3's words, and sends nothing: `cb(err)`. The limits are T3's (`chatAttachment.ts`, 0.1.18): 100 attachments per message, 10 MB per image and 80 MiB of images, and per file what the machine says in `server.getConfig` (`environment.capabilities.fileAttachments.maxUploadBytes`, at most 2 GiB; a machine that says nothing takes no files). An image is a PNG, JPEG, GIF or WebP by its first bytes. Anything else goes up as a plain file. Then `cb(nil, attachment)` comes at once, and the file is read and sent behind it:
+
+```lua
+Attachment = {
+  id, name, size, kind,   -- kind = "image"|"file"
+  path, host, environment,
+  state,                  -- "reading"|"uploading"|"ready"|"failed"
+  progress,               -- 0 to 1
+  error,                  -- why it failed, fit to show
+}
+```
+
+- **The file is read when it is attached**: its size and a hash are noted (the hash of the hashes of 1 MiB chunks, so no more than a chunk is in memory). The upload is read again in the same chunks and fails if what went out differs. At send time a file whose size or time changed is read once more, and a different hash refuses the send. That attachment stays, failed, and has to be removed and attached again.
+- **Order, as in T3's web client**: `attachments.createUploadUrl` (an image goes without `type`, a file with `type = "file"`), then a POST of the bytes to the signed address, which takes no token, then at send `assets.createUrl` to see that T3 still has it (made again if not), then the message with `{ type, id, name, mimeType, sizeBytes }` for each. A file past 50 MiB is written with `sizeBytes` at that cap and its real size in `fullSizeBytes`. A message with attachments and no text carries T3's own text for it. A send makes T3 claim the uploads for the thread (a first message needs its thread id from us, so `create` makes one). Then, as in T3's clients, `attachments.delete` follows, which does nothing to a claimed upload. It also deletes the upload of one that is removed, whose transfer fails, or that is still held when neotea ends.
+- **One machine.** An attachment belongs to the machine of the thread or project it was attached for. Sending it anywhere else fails. Its upload goes to that machine only.
+- **`send`, `queue` and `create` with attachments** wait for those still going up, try again those that failed, and fail with all of them kept. Nothing is changed but their states.
+- A machine that goes offline fails what was on its way. They stay for a retry.
+
 
 ### Choosing model, effort and permission mode
 
@@ -168,7 +196,7 @@ QueueItem = {
 }
 
 Entry =
-    { kind = "user", id, text, at, attachments = n }
+    { kind = "user", id, text, at, attachments = { name, size, kind }[] }
   | { kind = "assistant", id, text, at, streaming }
   | { kind = "work", id, running, seconds, steps = Step[] }
   | { kind = "approval", id, request_id, title, detail, notes, escapes, command, pending, outcome }
@@ -198,7 +226,7 @@ A finished run shows like the web UI: user message, one folded `work` entry, fin
 - Live updates come from `subscribeShell` and `subscribeThread`. Reconnect with backoff and resync from a snapshot.
 - **Address.** There is no TLS, so plain HTTP goes only to loopback and to Tailscale addresses (100.64.0.0/10, fd7a:115c:a1e0::/48). On every connect the name is resolved, that address is checked, and the socket opens to it. Anything else is refused before a socket exists. A name with several addresses gets about 4 seconds for each, until one answers as T3. Others use 100.64.0.0/10 too, so on every connection that isn't loopback our own end must have a Tailscale address before anything is sent. So machines behind a Tailscale subnet router are not supported. Proxy variables are ignored.
 - **Identity.** The first request is `/.well-known/t3/environment`, without credentials. The token is sent only if the environment id is the one it was issued for. If not, that environment stops and says so. On this machine the expected id is the one in `~/.t3/userdata/environment-id`.
-- **Tokens.** Scopes `orchestration:read`, `orchestration:operate` and `filesystem:read` for file search. Older local tokens are replaced automatically. Pair older remote sessions again for file search. One file per environment in `stdpath("state")/neotea/`, named by the machine's name and not its address, mode 0600, with the environment id. The ids of threads and projects come from the name and the address: a name pointed at another address is another machine. Never put a token or pairing link in argv, a log, a message, an error or the command history.
+- **Tokens.** Scopes `orchestration:read`, `orchestration:operate` and `filesystem:read` for file search. Attachments need no more: `attachments.createUploadUrl` and `attachments.delete` take `orchestration:operate`, `assets.createUrl` takes `orchestration:read`, and the signed upload address takes none. Older local tokens are replaced automatically. Pair older remote sessions again for file search. One file per environment in `stdpath("state")/neotea/`, named by the machine's name and not its address, mode 0600, with the environment id. The ids of threads and projects come from the name and the address: a name pointed at another address is another machine. Never put a token or pairing link in argv, a log, a message, an error or the command history.
 - **Shared computers** are not covered: while T3 is stopped, another local user could take its port, repeat its public environment id and receive the token.
 - **This machine** gets a 30-day token from `t3 auth session issue`, and a new one on 401.
 - **Other machines** are paired: the code in the link is traded at `/oauth/token` for a bearer token. Only the code is used; the address comes from `setup()`. T3 fixes such a token at 30 days and renews only DPoP-bound sessions, so pair again after that. On 401 the token is deleted and the environment asks for a new pairing.
@@ -215,6 +243,7 @@ A finished run shows like the web UI: user message, one folded `work` entry, fin
 - Completion runs after a short pause or on `complete` (`Ctrl-Space`). Search the worktree or project on its own machine for `@` files. Use the provider's workspace catalogue when available for `/` commands and `$` skills. Ignore stale replies. While the menu is open, `Enter` accepts without sending.
 - `machine` (ours, `gm`) shows the threads of one machine or of all, through `vim.ui.select`. The choice lasts until neotea closes.
 - `modelPicker.toggle`, `composer.effort` and `composer.mode` (T3's names, `go`, `ge`, `ga`) choose the model, effort and permission mode through `vim.ui.select`. A click on the model, effort or mode in the message box does the same. On an open thread the choice goes to the thread and machine that were on screen when the picker opened. If either has changed by the time you choose, nothing is sent and it says so. On a new thread the choice stays with its draft until the thread is created, and a failed create keeps it. Without a choice nothing differs from before. Full access is labelled in the list, is never first and is never marked unless it is in use. Nothing but the mode picker changes the mode.
+- **Attachments** show as rows between the top of the message box's frame and the box, one each, with name, size and state (`reading`, `uploading 42%`, `ready`, `failed: why`). At most five rows: more are counted in the last. They belong to the draft of their thread. Switching threads, closing neotea and a failed send keep them with it, and a machine that is offline takes no new ones. Quitting Neovim ends them. `pasteImage` (`gy`) attaches the image on the clipboard with the first of `wl-paste`, `xclip` and `pngpaste` that is installed, run with a list of arguments and never a shell. `attachments` (`gl`) moves into the rows: `Enter` or a click opens the file (an image in the system's viewer, with `vim.ui.open`, any other file in a new tab), `detach` (`x`) removes it. There is no key for a path: `:NeoteaAttach` and `attach()` do that. Sending is refused while a send is under way. A failed upload is tried again by the next send. Names of sent attachments are the server's text.
 - Markdown: headings, nested lists, bold, inline code, links, quotes, tables, rules, fenced code and diffs. Use Tree-sitter highlighting for fenced code when a parser exists.
 - A redraw keeps the cursor, scroll position, visual selection, folds and draft. It follows the end only when the cursor is already there. A draft belongs to its thread, and a failed send keeps it.
 - Streaming stays smooth in a thread with 300 entries: throttle redraws and cache rendered entries.
@@ -222,8 +251,8 @@ A finished run shows like the web UI: user message, one folded `work` entry, fin
 
 ## Not in this version
 
-Terminals, attachments, worktree selection, search inside messages, image rendering, HTML renders, HTTPS, DPoP, T3 Connect, SSH, LAN addresses.
+Terminals, other ways to attach (drag and drop, pasted text), worktree selection, search inside messages, image rendering, HTML renders, HTTPS, DPoP, T3 Connect, SSH, LAN addresses.
 
 ## Tests
 
-`make test` runs headless Neovim with no plugins. It covers WebSocket framing, item-to-entry mapping from recorded and redacted fixtures, several machines, pairing and reconnecting against `tests/server.lua`, and UI rendering against `tests/mock_api.lua`.
+`make test` runs headless Neovim with no plugins. It covers WebSocket framing, item-to-entry mapping from recorded and redacted fixtures, several machines, pairing and reconnecting against `tests/server.lua` (also attachments, with uploads counted but never kept), and UI rendering against `tests/mock_api.lua`.

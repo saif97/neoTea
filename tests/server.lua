@@ -1,6 +1,8 @@
 -- A small T3 server on loopback with real sockets, in the test's own process. Two of them make two machines.
 -- Fields to set: id, token, code (a pairing code), expires_in, protocol, shell, bounded, status[path], body[path], silent.
--- It records `received` (every byte), `calls` (each RPC) and `connections`.
+-- It records `received` (every byte but those of an upload), `calls` (each RPC) and `connections`.
+-- An upload (POST /api/attachments/upload/...) is counted, never kept: `uploads` holds { url, size, first, last, type, count }
+-- for each one, where `first` and `last` are its first and last 32 bytes. Set `upload_status` to refuse them, or `stall_uploads` to take the bytes and never answer.
 local ws = require("neotea.ws")
 local uv = vim.uv
 local new_tcp = uv.new_tcp -- a test may replace it for the client
@@ -20,7 +22,7 @@ end
 
 function M.new(fields)
   local self = setmetatable(vim.tbl_extend("force", {
-    protocol = 2, received = "", calls = {}, connections = 0, clients = {}, streams = {}, status = {}, body = {},
+    protocol = 2, received = "", calls = {}, uploads = {}, connections = 0, clients = {}, streams = {}, status = {}, body = {},
     shell = { snapshotSequence = 1, projects = {}, threads = {} },
     bounded = { snapshotSequence = 2, projection = { runs = {}, providerThreads = {}, providerTurns = {}, runtimeRequests = {},
       visibleTurnItems = {} } },
@@ -48,8 +50,8 @@ function M:write(message)
 end
 -- Answer a stream the client opened, such as orchestration.subscribeThread.
 function M:push(method, item) self:write({ _tag = "Chunk", requestId = self.streams[method], values = { item } }) end
-function M:exit(id, message)
-  self:write({ _tag = "Exit", requestId = id, exit = message and { _tag = "Failure", cause = { { error = { message = message } } } }
+function M:exit(id, message, tag)
+  self:write({ _tag = "Exit", requestId = id, exit = message and { _tag = "Failure", cause = { { error = { message = message, _tag = tag } } } }
     or { _tag = "Success", value = vim.empty_dict() } })
 end
 
@@ -63,8 +65,9 @@ function M:message(text)
   if self.answer then
     local value = self.answer(msg.tag, msg.payload)
     if value == false then return end
-    -- A string is T3 refusing the call.
+    -- A string is T3 refusing the call, and { refuse = message, tag = name } is the same with the name of the error.
     if type(value) == "string" then return self:exit(msg.id, value) end
+    if type(value) == "table" and value.refuse then return self:exit(msg.id, value.refuse, value.tag) end
     if value then return self:write({ _tag = "Exit", requestId = msg.id, exit = { _tag = "Success", value = value } }) end
   end
   self:exit(msg.id)
@@ -81,6 +84,17 @@ function M:frames(data)
     self.buffer = b:sub(at + 4 + n)
     if b:byte(1) == 129 then self:message(table.concat(out)) end
   end
+end
+
+-- The bytes of one upload. The reply comes when all of them are in.
+function M:upload(sock, up, data)
+  up.count = up.count + #data
+  if #up.first < 32 then up.first = (up.first .. data):sub(1, 32) end
+  up.last = (up.last .. data):sub(-32)
+  if up.count < up.size then return end
+  self.uploads[#self.uploads + 1] = up
+  if self.stall_uploads then return end
+  reply(sock, self.upload_status or 204, self.upload_status and "Not enough disk space for this file." or "")
 end
 
 function M:request(sock, head, body)
@@ -114,7 +128,7 @@ function M:listen()
   self.port = self.server:getsockname().port
   assert(self.server:listen(16, vim.schedule_wrap(function()
     if self.server:is_closing() then return end
-    local sock, seen, done = new_tcp(), "", false
+    local sock, seen, done, up = new_tcp(), "", false, nil
     self.server:accept(sock)
     self.connections = self.connections + 1
     self.clients[sock] = true
@@ -124,11 +138,18 @@ function M:listen()
         if not sock:is_closing() then sock:close() end
         return
       end
+      if up then return self:upload(sock, up, data) end
       self.received = self.received .. data
       if self.silent then return end
       if done then return self:frames(data) end
       seen = seen .. data
       local head, body = seen:match("^(.-\r\n)\r\n(.*)$")
+      if head and head:find("^POST /api/attachments/upload/") then
+        done, seen = true, ""
+        up = { url = head:match("^POST (%S+)"), size = tonumber(head:match("Content%-Length: (%d+)")), type = head:match("Content%-Type: ([^\r]+)"),
+          count = 0, first = "", last = "", head = head }
+        return self:upload(sock, up, body)
+      end
       if not head or #body < tonumber(head:match("Content%-Length: (%d+)") or 0) then return end
       done = true
       self:request(sock, head, body)

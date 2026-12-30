@@ -81,6 +81,7 @@ With one machine, none of this shows.
 |---|---|
 | `:Neotea` | Open neotea, or go to its tab |
 | `:NeoteaSend` | Put the selected lines in the message box |
+| `:NeoteaAttach [path]` | Attach a file to the message. Without a path, the file of the current buffer |
 | `:NeoteaDiff` | Open the thread's changes in a diff buffer |
 | `:NeoteaFind` | Find a thread in all machines, opening neotea first |
 | `:NeoteaPair` | Pair with another machine from `setup()` |
@@ -96,10 +97,13 @@ The name in the last column is what you use to change a key. A name with a dot i
 | `Enter` | Send, or accept a completion while the menu is open | `send` |
 | `Ctrl-s` | Queue the message for the next turn | `queue` |
 | `gq` | Edit, send or remove a queued message | `queued` |
+| `gy` | Attach the image on the clipboard | `pasteImage` |
+| `gl` | Go to the attachments above the message box | `attachments` |
+| `x`, `dd` | In the attachments: remove the one under the cursor | `detach` |
 | `Ctrl-Space` | Ask for completions in insert mode | `complete` |
 | `Ctrl-j`, `Shift-Enter` | New line in the message | `newline` |
 | `Esc` | Back to the conversation | `leave` |
-| `Enter` | Open, unfold or pick what is under the cursor | `activate` |
+| `Enter` | Open, unfold or pick what is under the cursor. In the attachments: open the file | `activate` |
 | `l` | Open what is under the cursor, in the thread list | `enter` |
 | `Ctrl-c` | Stop the agent | `thread.stop` |
 | `a` | Approve a request, or send your answers | `accept` |
@@ -127,7 +131,7 @@ The mouse works too: click a thread, a button, an option or a folded step. `gx` 
 
 To answer a question, press `Enter` on an option. If there are several questions, press `a` when you are done.
 
-Your draft stays with its thread, and a failed send puts the text back. Drafts are lost when you quit Neovim.
+Your draft and its attachments stay with their thread, and a failed send puts the text back. Drafts are lost when you quit Neovim.
 
 ## Queued messages
 
@@ -138,6 +142,32 @@ Press `gq` or click the queued count above the message box. Pick a message, then
 - **Start now** runs the selected message when the agent is idle. If paused, **Start now and resume queue** resumes the whole queue.
 - **Steer now** sends the message to the active turn unless the agent is waiting for input or the message needs its own turn.
 - **Edit** is available only for complete text shown unchanged, with no extra context. It opens a separate window and keeps your draft. Save with `Ctrl-s` or cancel with `q` in normal mode.
+
+## Attachments
+
+Attach files and images to a message with `:NeoteaAttach path` (it completes file names), or without a path for the file in the current buffer. `gy` attaches the image on your clipboard. It uses the first of `wl-paste`, `xclip` and `pngpaste` that is installed, and says so if there is none.
+
+Each attachment is a row above the message box with its name, size and state: reading, uploading with its progress, ready, or failed with the reason. `gl` moves into the rows. `Enter` or a click opens the file (images in your system's viewer, other files in a new tab), and `x` removes it. Removing it deletes the upload on the server.
+
+- Files are read on this computer and uploaded to the machine of the thread. A thread on another machine gets its own upload, and nothing goes anywhere else.
+- Limits are T3's: 100 attachments, 10 MB per image, 80 MiB of images, and per file what the machine allows, up to 2 GB. neotea says so when you attach, before it sends anything. Big files are read in pieces, never whole.
+- Uploads start when you attach. Sending waits for them. If one failed, sending tries it again. If it fails again, or a file changed after you attached it, nothing is sent and your text and attachments stay.
+- Attachments belong to the draft of their thread, like its text. A failed send, another thread, a machine that is off and closing neotea keep them. Quitting Neovim loses them, and the uploads are deleted.
+- You can send attachments with no text.
+
+For a file explorer, call `require("neotea").attach(path)`. This is for oil.nvim, with `gA` in its buffer:
+
+```lua
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = "oil",
+  callback = function(e)
+    vim.keymap.set("n", "gA", function()
+      local entry = require("oil").get_cursor_entry()
+      if entry and entry.type == "file" then require("neotea").attach(require("oil").get_current_dir() .. entry.name) end
+    end, { buffer = e.buf, desc = "Attach to neotea" })
+  end,
+})
+```
 
 ## Completion
 
@@ -252,7 +282,7 @@ Some components have more fields:
 
 - `card` and `help`: `width`.
 - `conversation`: `title(ctx)` returns the segments of the top bar.
-- `composer`: `placeholder(ctx)` returns the hint text. `layout(ctx)` returns the frame's height and where the message box sits in it.
+- `composer`: `placeholder(ctx)` returns the hint text. `layout(ctx)` returns the frame's height and where the message box sits in it, and makes room for `ctx.strip` rows of attachments above the box. `ctx.attachments` lists them.
 
 ## Tests
 

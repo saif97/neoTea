@@ -126,7 +126,7 @@ local function apply(S, composer)
   if side then api.nvim_win_set_width(S.win.sidebar, side_width) end
 
   local conv = S.win.conversation
-  local height = composer({ compact = S.compact, pad = 2, text_width = 10 }).height
+  local height = composer({ compact = S.compact, pad = 2, text_width = 10, strip = S.strip }).height
   ensure(S, "composer", true, { split = "below", win = conv, height = height }, { winfixheight = true })
   api.nvim_win_set_height(S.win.composer, height)
 
@@ -141,7 +141,7 @@ local function apply(S, composer)
   })
 
   measure(S)
-  local box = composer({ compact = S.compact, pad = S.pad, text_width = S.text_width }).input
+  local box = composer({ compact = S.compact, pad = S.pad, text_width = S.text_width, strip = S.strip }).input
   ensure(S, "input", true, vim.tbl_extend("error", box, {
     relative = "win", win = S.win.composer, style = "minimal", border = "none", zindex = 30,
   }), { wrap = true, linebreak = true })

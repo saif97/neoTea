@@ -31,3 +31,5 @@ command("NeoteaSend", function(range)
   local lines = vim.api.nvim_buf_get_lines(0, range.line1 - 1, range.line2, false)
   require("neotea_ui").attach_selection(lines, vim.bo.filetype, vim.api.nvim_buf_get_name(0), range.line1)
 end, { range = true })
+-- A path with spaces needs a backslash before each, which completion adds.
+command("NeoteaAttach", function(o) ready(function() require("neotea_ui").attach(o.fargs[1]) end) end, { nargs = "?", complete = "file" })

@@ -39,6 +39,14 @@ function M.tokens(n)
   return n >= 1000 and ("%dk"):format(n / 1000 + 0.5) or tostring(n)
 end
 
+-- As T3's own clients show it: whole kilobytes up to 1 MB, then one decimal.
+function M.size(bytes)
+  if bytes <= 0 then return "0 bytes" end
+  local kilobytes = math.max(1, math.ceil(bytes / 1024))
+  if kilobytes < 1024 then return kilobytes .. " KB" end
+  return ("%.1f MB"):format(bytes / 1048576)
+end
+
 function M.checkout(thread)
   if thread.worktree == nil then return end
   return thread.worktree and "Worktree" or "Local checkout"

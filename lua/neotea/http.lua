@@ -50,13 +50,18 @@ end
 
 -- `cb(err, status, body)`. With `o.receive` this asks for a WebSocket: after `cb(nil, 101, socket)`,
 -- `o.receive` gets each piece of data, and nil at the end.
+-- With `o.source` = { size, type, next(cb) } this POSTs a body that is never held whole: `next` calls `cb(err, data)`
+-- for each piece and `cb()` at the end, and the pieces must add up to `size`. One piece is in flight at a time.
+-- `o.progress(sent)` follows. A transfer that moves nothing for 60 seconds fails.
 function M.request(peer, path, o, cb)
   assert(allowed(peer.address))
   local sock, timer, scope = uv.new_tcp(), uv.new_timer(), o.scope
+  local source = o.source
   local chunks, size, open = {}, 0, false
   local function cancel()
     timer:close()
     sock:close()
+    if source and source.close then source.close() end
   end
   scope[cancel] = true
   local function finish(...)
@@ -67,9 +72,11 @@ function M.request(peer, path, o, cb)
   end
 
   local key = o.receive and vim.base64.encode(uv.random(16))
-  local head = { (o.body and "POST " or "GET ") .. path .. " HTTP/1.1", "Host: " .. peer.authority, "x-t3-orchestration-protocol: 2" }
+  local head = { ((o.body or source) and "POST " or "GET ") .. path .. " HTTP/1.1", "Host: " .. peer.authority, "x-t3-orchestration-protocol: 2" }
   if o.token then head[#head + 1] = "Authorization: Bearer " .. o.token end
-  if o.body then
+  if source then
+    vim.list_extend(head, { "Content-Type: " .. source.type, "Content-Length: " .. source.size })
+  elseif o.body then
     vim.list_extend(head, { "Content-Type: application/x-www-form-urlencoded", "Content-Length: " .. #o.body })
   end
   vim.list_extend(head, key and { "Upgrade: websocket", "Connection: Upgrade", "Sec-WebSocket-Version: 13", "Sec-WebSocket-Key: " .. key }
@@ -85,8 +92,34 @@ function M.request(peer, path, o, cb)
     if not loopback(peer.address) and not (here and allowed(here.ip)) then
       return finish("Refused to connect: this machine does not reach it through Tailscale")
     end
-    timer:start(30000, 0, wrap(function() finish("T3 took too long to answer") end))
-    sock:write(table.concat(head, "\r\n") .. "\r\n\r\n" .. (o.body or ""))
+    local function wait()
+      timer:start(source and 60000 or 30000, 0, wrap(function() finish(source and "The upload stalled" or "T3 took too long to answer") end))
+    end
+    wait()
+    sock:write(table.concat(head, "\r\n") .. "\r\n\r\n" .. (source and "" or o.body or ""))
+    if source then
+      local sent = 0
+      local function pump()
+        source.next(wrap(function(err, data)
+          if not scope[cancel] then return end
+          if err then return finish(err) end
+          if not data then
+            if sent ~= source.size then return finish("The file changed while it was sent") end
+            return -- now the answer
+          end
+          sent = sent + #data
+          if sent > source.size then return finish("The file changed while it was sent") end
+          sock:write(data, wrap(function(failed)
+            if not scope[cancel] then return end
+            if failed then return finish("The upload failed") end
+            wait()
+            if o.progress then o.progress(sent) end
+            pump()
+          end))
+        end))
+      end
+      pump()
+    end
     sock:read_start(wrap(function(_, data)
       if not scope[cancel] then return end
       if open then return o.receive(data) end

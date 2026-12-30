@@ -141,7 +141,8 @@ local function context(S, name, extra)
     width = win and api.nvim_win_get_width(win), height = win and api.nvim_win_get_height(win),
     pad = S.pad, text_width = S.text_width, compact = S.compact,
     focused = win == api.nvim_get_current_win(), hover = S.hover, show_settled = S.show_settled,
-    draft_empty = layout.is_empty(S.buf.input), stats = S.stats, cache = S.cache,
+    draft_empty = layout.is_empty(S.buf.input), stats = S.stats, cache = S.cache, strip = S.strip,
+    attachments = drafts.attachments(S.id or ""),
     picks = function(entry, question) return M.picks(S, entry, question) end,
     answering = function(request_id) return requests.busy(requests.key("request", S.id or "", request_id)) end,
     elapsed = function(e) return elapsed(S, e, #machines > 1 and thread and down[thread.environment]) end,
@@ -203,6 +204,12 @@ function drawers.conversation(S, ctx)
 end
 
 function drawers.composer(S, ctx)
+  -- The rows of attachments change the height of the frame.
+  local strip = math.min(#ctx.attachments, S.parts.composer.max_strip)
+  if strip ~= (S.strip or 0) then
+    S.strip = strip
+    return M.relayout(S)
+  end
   refresh(S, "composer", render(S, "composer", ctx))
   S.shown_settled = ctx.thread and ctx.thread.settled
   api.nvim_buf_clear_namespace(S.buf.input, hint_ns, 0, -1)

@@ -1,3 +1,4 @@
+local attachments = require("neotea.attachments")
 local config = require("neotea.config")
 local connection = require("neotea.connection")
 local entries = require("neotea.entries")
@@ -6,7 +7,7 @@ local models = require("neotea.models")
 local threads = require("neotea.threads")
 local view = require("neotea.view")
 local M = {}
-local listeners = { environments = {}, threads = {}, thread = {} }
+local listeners = { environments = {}, threads = {}, thread = {}, attachment = {} }
 -- Each one is { id, name, url, status, message, expires_at, store, link, session }. `session` is nil unless it is online.
 local environments, stores, source = {}, {}, nil
 -- `watched` is a public id. `current` is its view, with T3's own id and its environment.
@@ -143,11 +144,250 @@ local function shell_event(env, session, err, item)
   emit("threads")
 end
 
+---------------------------------------------------------------- attachments
+-- Files of this Neovim for a message on one machine, `environment`. Whoever holds one lists it again when it asks for
+-- more or sends. An upload goes only to its own machine. `state` is "reading", "uploading", "ready" or "failed".
+local held = {} -- every attachment not yet sent or removed, so that none is left on a server
+local UPLOAD = "^/api/attachments/upload/[%w%._-]+$"
+
+local function env_of(a)
+  for _, env in ipairs(environments) do
+    if env.id == a.environment then return env end
+  end
+end
+
+local function change(a) emit("attachment", a) end
+
+local function finish(a, state, err)
+  a.state, a.error, a.cancel = state, err, nil
+  if state == "ready" then a.progress = 1 end
+  local waiting = a.waiting
+  a.waiting = {}
+  change(a)
+  for _, fn in ipairs(waiting) do fn() end
+end
+
+-- Delete the upload on its machine, as T3's clients do. If the machine is not there, its own sweep does it.
+local function release(a)
+  local id, env = a.remote, env_of(a)
+  a.remote = nil
+  if id and env and env.session then env.session.rpc("attachments.delete", { attachmentId = id }, function() end) end
+end
+
+local function upload(a)
+  local env = env_of(a)
+  release(a)
+  if not env or not env.session then return finish(a, "failed", ((env or {}).name or "The machine") .. " is offline") end
+  a.state, a.progress, a.error = "uploading", 0, nil
+  change(a)
+  local input = { name = a.name, mimeType = a.mime, sizeBytes = a.size }
+  if a.kind == "file" then input.type = "file" end
+  local job, stop = {}, nil
+  a.job = job
+  a.cancel = function()
+    a.job = nil
+    if stop then stop() end
+  end
+  local function over(err)
+    if a.job ~= job then return end
+    a.job = nil
+    if err then release(a) end
+    finish(a, err and "failed" or "ready", err)
+  end
+  env.session.rpc("attachments.createUploadUrl", input, function(err, minted)
+    local id = type(minted) == "table" and minted.attachmentId
+    local url = type(minted) == "table" and minted.relativeUrl
+    local valid = not err and type(id) == "string" and id:match("^[%w_-]+$") and #id <= 256 and type(url) == "string"
+      and url:match(UPLOAD) and not url:find("/%.%.?$")
+    -- Taken off while T3 was making the address: T3 does not keep one that is not used.
+    if a.job ~= job then
+      if valid and env.session then env.session.rpc("attachments.delete", { attachmentId = id }, function() end) end
+      return
+    end
+    if not valid then return over(err or "Invalid T3 response") end
+    a.remote = id
+    stop = env.session.upload(url, attachments.source(a), function(sent)
+      if a.job ~= job then return end
+      a.progress = sent / a.size
+      change(a)
+    end, over)
+  end)
+end
+
+-- The machine went away: what was on its way did not arrive.
+local function lost(env)
+  for a in pairs(held) do
+    if a.environment == env.id and a.state == "uploading" then
+      if a.cancel then a.cancel() end
+      a.remote = nil
+      finish(a, "failed", env.name .. " went offline")
+    end
+  end
+end
+
+-- The biggest plain file the machine takes, as it says, or nil.
+local function file_limit(server)
+  local caps = type(server.environment) == "table" and server.environment.capabilities
+  local files = type(caps) == "table" and caps.fileAttachments
+  local max = type(files) == "table" and tonumber(files.maxUploadBytes)
+  return max and math.min(max, attachments.max.direct)
+end
+
+-- Read a file for a thread, or for a project that has no thread yet. `current` is what the draft holds. Refusals come
+-- first, with T3's words: `cb(err)`. Then `cb(nil, attachment)` at once, and the file is read and sent behind it.
+function M.attach(id, path, current, cb)
+  local env, _, offline = online(id)
+  if not env then return cb(offline) end
+  local session = env.session
+  session.rpc("server.getConfig", vim.empty_dict(), function(err, server)
+    if err then return cb(err) end
+    if env.session ~= session then return cb(env.name .. " went offline") end
+    local file, why = attachments.inspect(path, file_limit(server))
+    if not file then return cb(why) end
+    for _, a in ipairs(current) do
+      if a.path == file.path then return cb(("'%s' is already attached."):format(file.name)) end
+    end
+    why = attachments.check(current, file)
+    if why then return cb(why) end
+    local a = vim.tbl_extend("force", file, { id = random_id(), environment = env.id, host = env.name, state = "reading",
+      progress = 0, waiting = {} })
+    held[a] = true
+    cb(nil, a)
+    change(a)
+    a.cancel = attachments.hash(a, function(e, hash)
+      a.cancel = nil
+      if e then return finish(a, "failed", e) end
+      a.hash = hash
+      upload(a)
+    end)
+  end)
+end
+
+-- The image on the clipboard, for the same.
+function M.attach_clipboard(id, current, cb)
+  local env, _, offline = online(id)
+  if not env then return cb(offline) end
+  attachments.clipboard(function(err, path)
+    if err then return cb(err) end
+    M.attach(id, path, current, function(e, a)
+      if a then a.temp = true elseif e then vim.uv.fs_unlink(path) end
+      cb(e, a)
+    end)
+  end)
+end
+
+-- Take one off: stop it, and delete it from its machine.
+function M.detach(a)
+  if not held[a] then return end
+  held[a], a.dead = nil, true
+  if a.cancel then a.cancel() end
+  release(a)
+  if a.temp then vim.uv.fs_unlink(a.path) end
+end
+
+-- Wait until none is being read or sent.
+local function settled(list, cb)
+  local function check()
+    for _, a in ipairs(list) do
+      if a.state == "reading" or a.state == "uploading" then
+        a.waiting[#a.waiting + 1] = check
+        return
+      end
+    end
+    cb()
+  end
+  check()
+end
+
+local function each(list, fn, done, i)
+  i = i or 1
+  if not list[i] then return done() end
+  fn(list[i], function(err)
+    if err then return done(err) end
+    each(list, fn, done, i + 1)
+  end)
+end
+
+local function wire(a)
+  local item = { type = a.kind, id = a.remote, name = a.name, mimeType = a.mime, sizeBytes = a.size }
+  -- Older clients and servers refuse a size past the usual cap, so T3 writes the real one apart.
+  if a.kind == "file" and a.size > attachments.max.file then item.sizeBytes, item.fullSizeBytes = attachments.max.file, a.size end
+  return item
+end
+
+-- Make what a send needs of its attachments and give their wire form: retry the failed, wait for the rest, refuse a
+-- file that changed, and see that T3 still has each upload. `cb(err, items)`; nothing is changed on failure but the states.
+local function prepare(env, list, cb)
+  if #list == 0 then return cb(nil, {}) end
+  for _, a in ipairs(list) do
+    if a.environment ~= env.id then
+      return cb(("'%s' was attached for %s, not %s."):format(a.name, a.host, env.name))
+    end
+  end
+  local why = attachments.check(list)
+  if why then return cb(why) end
+  for _, a in ipairs(list) do
+    if a.state == "failed" and not a.changed then upload(a) end
+  end
+  local function problem(a)
+    return ("Attachment '%s' failed to upload: %s"):format(a.name, a.error or "unknown error")
+  end
+  local function ready(check)
+    settled(list, function()
+      for _, a in ipairs(list) do
+        if a.state ~= "ready" then return cb(problem(a)) end
+      end
+      check()
+    end)
+  end
+  ready(function()
+    each(list, function(a, nxt)
+      attachments.changed(a, function(changed)
+        if not changed then return nxt() end
+        a.changed = true
+        release(a)
+        finish(a, "failed", "it changed since you attached it. Remove it and attach it again")
+        nxt(problem(a))
+      end)
+    end, function(err)
+      if err then return cb(err) end
+      -- An upload T3 no longer has is made again, from the same file.
+      local missing = false
+      each(list, function(a, nxt)
+        local current = env_of(a)
+        if not current or not current.session then return nxt(env.name .. " is offline") end
+        current.session.rpc("assets.createUrl", { resource = { _tag = "attachment", attachmentId = a.remote } }, function(e, _, tag)
+          if tag == "AssetAttachmentNotFoundError" then
+            missing = true
+            upload(a)
+          elseif e then
+            return nxt("Attachment '" .. a.name .. "' could not be checked: " .. e)
+          end
+          nxt()
+        end)
+      end, function(e)
+        if e then return cb(e) end
+        local function done()
+          local items = {}
+          for _, a in ipairs(list) do items[#items + 1] = wire(a) end
+          cb(nil, items)
+        end
+        if missing then return ready(done) end
+        done()
+      end)
+    end)
+  end)
+end
+
+-- After a send T3 holds its own copy.
+local function consumed(list) for _, a in ipairs(list) do M.detach(a) end end
+
 local function connect(env)
   return connection.new(env, function(status, message)
     env.status, env.message = status, message
     if status == "offline" or status == "unpaired" then
       env.session = nil
+      lost(env)
       if current and current.env == env then close_view(true) end
     end
     emit("environments")
@@ -168,6 +408,7 @@ local function stop()
   for _, env in ipairs(environments) do
     env.link.stop()
     env.session, env.status, env.message = nil, "offline", nil
+    lost(env)
   end
 end
 
@@ -206,6 +447,8 @@ function M.start()
 end
 
 function M.shutdown()
+  -- Nothing here outlives Neovim, so what is on a machine for it is deleted, while the sockets are still open.
+  for a in pairs(held) do M.detach(a) end
   stop()
   started, watched = false, nil
   emit("environments")
@@ -267,17 +510,28 @@ end
 
 local utf8 = (vim.lpeg.utfR(0, 0xd7ff) + vim.lpeg.utfR(0xe000, 0x10ffff))^0 * -vim.lpeg.P(1)
 
-local function message(id, text, queued, cb)
+-- `list` is the attachments to send with it: it waits for their uploads, and keeps all of them if it fails.
+local function message(id, text, queued, cb, list)
   if not utf8:match(text) then return cb("Message is not valid UTF-8") end
-  dispatch(id, "message.dispatch", {
-    createdBy = "user", creationSource = "web", text = text, messageId = random_id(), attachments = {},
-    deliveryIntent = not queued and "auto" or nil,
-    dispatchMode = { type = queued and "queue_after_active" or "start_immediately" },
-  }, cb)
+  list = list or {}
+  local env, _, offline = online(id)
+  if not env then return cb(offline) end
+  prepare(env, list, function(err, items)
+    if err then return cb(err) end
+    dispatch(id, "message.dispatch", {
+      createdBy = "user", creationSource = "web", messageId = random_id(), attachments = items,
+      text = #items > 0 and not text:find("%S") and attachments.only or text,
+      deliveryIntent = not queued and "auto" or nil,
+      dispatchMode = { type = queued and "queue_after_active" or "start_immediately" },
+    }, function(e, result)
+      if not e then consumed(list) end
+      cb(e, result)
+    end)
+  end)
 end
 
-function M.send(id, text, cb) message(id, text, false, cb) end
-function M.queue(id, text, cb) message(id, text, true, cb) end
+function M.send(id, text, cb, list) message(id, text, false, cb, list) end
+function M.queue(id, text, cb, list) message(id, text, true, cb, list) end
 
 function M.queued(id, run, action, text, cb)
   if action == "edit" then
@@ -445,11 +699,14 @@ function M.choose(id, what, value, cb)
   end)
 end
 
--- `opts.model`, `opts.effort` and `opts.mode` are ids from options(). With none, T3's defaults are used.
-function M.create(opts, cb)
-  if not utf8:match(opts.text) then return cb("Message is not valid UTF-8") end
-  local env, project_id, offline = online(opts.project_id)
-  if not env then return cb(offline) end
+-- T3 wants the new thread's id from us when its first message has uploads, since it claims them for that thread.
+local function uuid()
+  local b = { vim.uv.random(16):byte(1, 16) }
+  b[7], b[9] = b[7] % 16 + 64, b[9] % 64 + 128
+  return (("%02x"):rep(16):format(unpack(b)):gsub("^(........)(....)(....)(....)", "%1-%2-%3-%4-"))
+end
+
+local function launch(env, project_id, opts, items, cb)
   local session = env.session
   session.rpc("server.getConfig", vim.empty_dict(), function(err, server)
     if err then return cb(err) end
@@ -468,12 +725,30 @@ function M.create(opts, cb)
     if not model then return cb("No default model available in T3") end
     session.rpc("orchestration.launchThread", {
       commandId = random_id(), projectId = project_id, modelSelection = model, runtimeMode = runtime,
+      threadId = #items > 0 and uuid() or nil,
       interactionMode = "default",
       workspaceStrategy = mode == "worktree" and { type = "worktree", baseRef = "HEAD" } or { type = "root" },
       generateTitle = true,
       title = vim.fn.strcharpart(vim.trim(opts.text):match("[^\n]+") or "New thread", 0, 80),
-      initialMessage = { text = opts.text, attachments = {} },
+      initialMessage = { text = #items > 0 and not opts.text:find("%S") and attachments.only or opts.text, attachments = items },
     }, function(e, result) cb(e, result and env.store:public(result.threadId)) end)
+  end)
+end
+
+-- `opts.model`, `opts.effort` and `opts.mode` are ids from options(). With none, T3's defaults are used.
+-- `opts.attachments` go with the first message, as for send().
+function M.create(opts, cb)
+  if not utf8:match(opts.text) then return cb("Message is not valid UTF-8") end
+  local env, project_id, offline = online(opts.project_id)
+  if not env then return cb(offline) end
+  local list = opts.attachments or {}
+  prepare(env, list, function(err, items)
+    if err then return cb(err) end
+    if not env.session then return cb(env.name .. " is offline") end
+    launch(env, project_id, opts, items, function(e, id)
+      if not e then consumed(list) end
+      cb(e, id)
+    end)
   end)
 end
 
