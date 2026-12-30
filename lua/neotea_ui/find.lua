@@ -1,4 +1,4 @@
--- Find a thread: every thread of every machine in the user's own vim.ui.select, open ones first, settled ones after.
+-- Find a thread: every thread of every machine, or of the projects shown, in the user's own vim.ui.select, open ones first, settled ones after.
 local draw, format, layout, screen, server = require("neotea_ui.draw"), require("neotea_ui.format"), require("neotea_ui.layout"), require("neotea_ui.screen"),
   require("neotea.api")
 
@@ -16,25 +16,25 @@ local function label(t, several)
 end
 
 -- The threads as the list orders them: the others, then the settled.
-local function ordered()
+local function ordered(threads)
   local first, last = {}, {}
-  for _, t in ipairs(server.threads()) do table.insert(t.settled and last or first, t) end
+  for _, t in ipairs(threads) do table.insert(t.settled and last or first, t) end
   return vim.list_extend(first, last)
 end
 
 return function(ui)
   local S, several = ui.state, screen.several()
-  local threads = ordered()
-  if #threads == 0 then return layout.notify("There are no threads yet.", vim.log.levels.INFO) end
+  local projects, threads = screen.shown_projects(S), ordered(screen.project_threads(S))
+  local where = #projects > 0 and " in " .. format.names(projects, "title", "projects") or ""
+  if #threads == 0 then return layout.notify("There are no threads" .. where .. " yet.", vim.log.levels.INFO) end
   vim.ui.select(threads, {
-    prompt = "Find a thread", kind = "neotea_thread", format_item = function(t) return label(t, several) end,
+    prompt = "Find a thread" .. where, kind = "neotea_thread", format_item = function(t) return label(t, several) end,
   }, function(choice)
     if not choice or ui.state ~= S or not screen.on_screen(S) then return end
     local t
     for _, now in ipairs(server.threads()) do if now.id == choice.id then t = now end end
     if not t then return layout.notify("That thread is gone.") end
-    local only = screen.only(S)
-    if only and only.id ~= t.environment then S.machine = nil end
+    screen.unhide(S, t)
     if t.settled then S.show_settled = true end
     ui.run({ "open", t.id })
   end)

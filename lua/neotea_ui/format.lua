@@ -67,6 +67,11 @@ function M.selection(lines, filetype, path, first_line)
   return table.concat(vim.list_extend(out, { fence, "" }), "\n")
 end
 
+-- The name of the only item, or how many there are.
+function M.names(items, field, what)
+  return #items == 1 and draw.line(items[1][field]) or #items .. " " .. what
+end
+
 -- What a machine that is not online is called, by its status.
 M.machine_states = { connecting = "connecting", offline = "offline", unpaired = "not paired" }
 

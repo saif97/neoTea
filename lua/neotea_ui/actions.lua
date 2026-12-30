@@ -164,54 +164,81 @@ A["thread.settle"] = function(ui)
   once("settle:" .. id, function(cb) server.settle(id, not settled, cb) end)
 end
 
--- Show the threads of one machine, or of all. The choice holds until neotea is closed.
-function A.machine(ui)
-  local S = ui.state
-  if not screen.several() then return notify("There is only one machine.", vim.log.levels.INFO) end
-  local choices, only = { { name = "All machines" } }, screen.only(S)
-  vim.list_extend(choices, screen.machines())
-  local function item(m)
-    local text = draw.line(m.name)
-    if m.status and m.status ~= "online" then text = text .. "  (" .. format.machine_trouble(m) .. ")" end
-    return (m.id == (only and only.id) and "● " or "  ") .. text
+local function project_label(p) return draw.line(p.title) .. (screen.several() and " (" .. draw.line(p.host) .. ")" or "") end
+
+-- What the list can be limited to. `field` of the state holds the ids chosen, until neotea is closed.
+local limits = {
+  machine = { field = "machines", prompt = "Show threads from (Esc when done)", all = "All machines",
+    list = screen.machines, shown = screen.shown_machines,
+    label = function(m) return draw.line(m.name) .. (m.status ~= "online" and "  (" .. format.machine_trouble(m) .. ")" or "") end },
+  project = { field = "projects", prompt = "Show threads in (Esc when done)", all = "All projects",
+    list = screen.projects, shown = screen.shown_projects, label = project_label },
+}
+
+-- vim.ui.select gives one choice, so each one adds or removes an item and the picker opens again.
+local function limit(ui, kind)
+  local S, l = ui.state, limits[kind]
+  local none = #l.shown(S) == 0
+  local function item(i)
+    if i.all then return (none and "● " or "  ") .. l.all end
+    return (S[l.field][i.id] and "● " or "  ") .. l.label(i)
   end
-  vim.ui.select(choices, { prompt = "Show threads from", format_item = item }, function(choice)
+  vim.ui.select(vim.list_extend({ { all = true } }, l.list(S)), { prompt = l.prompt, format_item = item }, function(choice)
     if not choice or ui.state ~= S or not screen.on_screen(S) then return end
-    S.machine = choice.id
+    if choice.all then S[l.field] = {} else S[l.field][choice.id] = not S[l.field][choice.id] or nil end
     screen.redraw(S)
-    layout.reveal(S, "sidebar", "machine")
+    layout.reveal(S, "sidebar", "new")
+    if choice.all then return end
+    vim.schedule(function() if ui.state == S and screen.on_screen(S) then limit(ui, kind) end end)
   end)
+end
+
+function A.machine(ui)
+  if not screen.several() then return notify("There is only one machine.", vim.log.levels.INFO) end
+  limit(ui, "machine")
+end
+
+function A.project(ui)
+  local all = server.projects()
+  if #all == 0 then return notify("There are no projects yet. Add one in T3 Code.") end
+  if #all == 1 then return notify("There is only one project.", vim.log.levels.INFO) end
+  limit(ui, "project")
 end
 
 function A.find(ui) require("neotea_ui.find")(ui) end
 
+-- Asks which project, of those shown. First comes the open thread's, or else the one with the latest thread.
 A["chat.new"] = function(ui)
-  local S, all = ui.state, server.projects()
-  local several, only, up, projects = screen.several(), screen.only(S), {}, {}
-  if several then
-    for _, m in ipairs(screen.machines()) do up[m.id] = m.status == "online" end
-  end
-  -- With several machines: the one shown, and never one that is not online.
-  for _, p in ipairs(all) do
-    if not several or (up[p.environment] and (not only or p.environment == only.id)) then projects[#projects + 1] = p end
-  end
-  local open = screen.thread(ui.state)
-  for i, p in ipairs(projects) do
-    if open and p.id == open.project_id then table.insert(projects, 1, table.remove(projects, i)) end
-  end
+  local S, several = ui.state, screen.several()
+  local machines, offered = screen.shown_machines(S), screen.shown_projects(S)
+  if #offered == 0 then offered = screen.projects(S) end
+  -- With several machines, never one that is not online.
+  local projects = vim.tbl_filter(function(p) return not several or not screen.down(p) end, offered)
   local function start(project)
     if not project or not screen.on_screen(S) then return end
     A.open(ui, screen.new_id(project.id))
     layout.focus(ui.state, "input")
   end
   if #projects == 0 then
-    if #all == 0 or not several then return notify("There are no projects yet. Add one in T3 Code.") end
-    if only and up[only.id] then return notify("There are no projects on " .. draw.line(only.name) .. " yet. Add one in T3 Code.") end
-    return notify(only and draw.line(only.name) .. " is offline" or "No machine with projects is online.")
+    if #server.projects() == 0 or not several then return notify("There are no projects yet. Add one in T3 Code.") end
+    local only = #machines == 1 and machines[1]
+    if only and only.status == "online" then return notify("There are no projects on " .. draw.line(only.name) .. " yet. Add one in T3 Code.") end
+    local host = only and only.name or #offered == 1 and offered[1].host
+    return notify(host and draw.line(host) .. " is offline" or "No machine with projects is online.")
   end
   if #projects == 1 then return start(projects[1]) end
-  local function label(p) return draw.line(p.title) .. (several and " (" .. draw.line(p.host) .. ")" or "") end
-  vim.ui.select(projects, { prompt = "New thread in", format_item = label }, start)
+  local function to_front(id)
+    for i, p in ipairs(projects) do
+      if p.id == id then
+        table.insert(projects, 1, table.remove(projects, i))
+        return true
+      end
+    end
+  end
+  for _, t in ipairs(vim.list_extend({ screen.thread(S) }, screen.threads(S))) do
+    if to_front(t.project_id) then break end
+  end
+  vim.ui.select(projects, { prompt = "New thread in", format_item = project_label }, start)
 end
 
 ---------------------------------------------------------------- model, effort and permission mode
