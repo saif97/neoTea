@@ -114,6 +114,19 @@ n:click("composer", "↑")
 t.equal(n:last_call().args[2], "again!", "the send button works")
 n:stop()
 
+-- One press stops the open thread, even when its status just changed. A repeat is the same run.
+n = t.start()
+n:open("t8")
+n:lua("api.thread('t8').status = 'needs'")
+n:keys("<C-c>", "<C-c>", "<C-c>")
+t.equal(n:calls("stop"), { { "t8" } }, "one press stops, and repeats send nothing more")
+n:keys("<Esc>", "]")
+local other = n:lua("return ui.state.id")
+n:lua("api.thread(ui.state.id).status = 'working'")
+n:keys("<C-c>")
+t.equal(n:calls("stop"), { { "t8" }, { other } }, "only the open thread is stopped")
+n:stop()
+
 -- Drafts belong to their thread and survive closing
 n = t.start()
 n:open("t1")

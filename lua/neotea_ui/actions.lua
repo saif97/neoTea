@@ -176,10 +176,16 @@ end
 A["thread.stop"] = function(ui)
   local t, S = screen.thread(ui.state), ui.state
   local running = t and (t.status == "working" or t.status == "needs")
-  if S.shown_status ~= (t and t.status) then
-    screen.redraw(ui.state)
-  elseif running then
-    once("stop:" .. t.id, function(cb) server.stop(t.id, cb) end)
+  if running then
+    -- Stops the open thread, whatever the screen last showed. Pressing again before the
+    -- server has moved on is the same run: ignore it.
+    local last = S.stopped_at and S.stopped_at[t.id]
+    if last and vim.uv.hrtime() - last < 1.5e9 then return end
+    once("stop:" .. t.id, function(cb)
+      S.stopped_at = S.stopped_at or {}
+      S.stopped_at[t.id] = vim.uv.hrtime()
+      server.stop(t.id, cb)
+    end)
   elseif fn.mode() == "i" then
     vim.cmd("stopinsert")
   end

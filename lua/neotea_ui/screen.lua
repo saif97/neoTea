@@ -149,7 +149,6 @@ end
 
 function drawers.composer(S, ctx)
   refresh(S, "composer", render(S, "composer", ctx))
-  S.shown_status = ctx.thread and ctx.thread.status
   S.shown_settled = ctx.thread and ctx.thread.settled
   api.nvim_buf_clear_namespace(S.buf.input, hint_ns, 0, -1)
   if ctx.draft_empty then
