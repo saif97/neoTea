@@ -239,6 +239,23 @@ function M.attach_selection(lines, filetype, path, first_line)
   screen.redraw(M.state)
 end
 
+-- Pair with another machine. The link is a secret: inputsecret() hides it and keeps it out of the history.
+function M.pair(name)
+  local machines = vim.tbl_filter(function(e) return e.url and (name == "" or e.name == name) end, server.environments())
+  local function ask(machine)
+    if not machine then return end
+    local link = vim.fn.inputsecret("Link from t3 pair on " .. draw.line(machine.name) .. ": ")
+    if link == "" then return end
+    server.pair(machine.id, link, function(err)
+      if err then return layout.notify("could not pair with " .. machine.name .. ": " .. err, vim.log.levels.ERROR) end
+      layout.notify("paired with " .. machine.name, vim.log.levels.INFO)
+    end)
+  end
+  if #machines == 0 then return layout.notify("no such machine with a url in setup()", vim.log.levels.WARN) end
+  if #machines == 1 then return ask(machines[1]) end
+  vim.ui.select(machines, { prompt = "Pair with", format_item = function(e) return draw.line(e.name) end }, ask)
+end
+
 function M.diff()
   M.open()
   M.run({ "diff.toggle" })
