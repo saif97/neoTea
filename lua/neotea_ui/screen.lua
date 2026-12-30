@@ -40,7 +40,7 @@ end
 
 -- What the user chose so far: `chosen`, a set of option positions, and `other`, typed text.
 function M.picks(S, entry, question)
-  local all = S.picks
+  local all = requests.of(S, "picks", S.id)
   all[entry] = all[entry] or {}
   all[entry][question] = all[entry][question] or { chosen = {} }
   return all[entry][question]
@@ -100,12 +100,13 @@ local function context(S, name, extra)
     focused = win == api.nvim_get_current_win(), hover = S.hover, show_settled = S.show_settled,
     draft_empty = layout.is_empty(S.buf.input), stats = S.stats, cache = S.cache,
     picks = function(entry, question) return M.picks(S, entry, question) end,
-    answering = function(request_id) return requests.busy("request:" .. request_id) end,
+    answering = function(request_id) return requests.busy(requests.key("request", S.id or "", request_id)) end,
     elapsed = function(e) return elapsed(S, e) end,
     body = function(e, step) return body(S, e, step) end,
     is_open = function(id, default)
-      if S.folds[id] == nil then return default end
-      return S.folds[id]
+      local open = requests.of(S, "folds", S.id or "")[id]
+      if open == nil then return default end
+      return open
     end,
     key = function(action) return keys.label(action, S.config.keys) end,
     keys = keys.help(S.config.keys),

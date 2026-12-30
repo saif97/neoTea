@@ -162,7 +162,7 @@ end
 ---------------------------------------------------------------- conversation
 -- For a step, `entry` is the entry that owns it.
 function A.fold(ui, id, open, entry, step)
-  ui.state.folds[id] = open
+  requests.of(ui.state, "folds", ui.state.id)[id] = open
   if open then screen.retry(ui.state, step) end
   ui.state.cache[entry or id] = nil
   screen.redraw(ui.state)
@@ -211,8 +211,8 @@ A["diff.toggle"] = function(ui)
   end)
 end
 
-local function reply(ui, e, call)
-  local what = "request:" .. e.request_id
+local function reply(ui, thread, e, call)
+  local what = requests.key("request", thread, e.request_id)
   if requests.busy(what) then return end
   local function mark(value)
     requests.set_busy(what, value)
@@ -246,7 +246,7 @@ end
 
 function A.respond(ui, id, decision)
   local e, thread = confirmed(ui, id), ui.state.id
-  if e then reply(ui, e, function(cb) server.respond(thread, e.request_id, decision, cb) end) end
+  if e then reply(ui, thread, e, function(cb) server.respond(thread, e.request_id, decision, cb) end) end
 end
 
 function A.answer(ui, id)
@@ -272,7 +272,7 @@ function A.answer(ui, id)
       answers[q.id] = ""
     end
   end
-  reply(ui, e, function(cb) server.answer(thread, e.request_id, answers, cb) end)
+  reply(ui, thread, e, function(cb) server.answer(thread, e.request_id, answers, cb) end)
 end
 
 local function picked(ui, e, q)

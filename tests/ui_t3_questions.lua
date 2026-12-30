@@ -12,8 +12,8 @@ local actions = require("neotea_ui.actions")
 local function answer(questions, picks)
   sent = nil
   card = entries.build({ { id = "q", type = "user_input_request", requestId = "r", questions = questions, status = "pending" } }, {}, {})[1]
-  requests.set_busy("request:r", nil)
-  actions.answer({ state = { id = "thread", picks = { q = vim.deepcopy(picks) }, cache = {} } }, "q")
+  requests.set_busy(requests.key("request", "thread", "r"), nil)
+  actions.answer({ state = { id = "thread", picks = { thread = { q = vim.deepcopy(picks) } }, cache = {} } }, "q")
   return sent
 end
 local function pick(indices, other)

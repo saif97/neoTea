@@ -25,7 +25,7 @@ n:keys("<Esc>", "<Esc>")
 
 -- Folding above keeps the line on screen
 local line = n:lua("return vim.api.nvim_get_current_line()")
-n:lua("for i = 1, 20 do ui.state.folds['l' .. i .. 'w'] = true end ui.state.cache = {} redraw()")
+n:lua("ui.state.folds.long = {} for i = 1, 20 do ui.state.folds.long['l' .. i .. 'w'] = true end ui.state.cache = {} redraw()")
 t.equal(n:lua("return vim.api.nvim_get_current_line()"), line, "the cursor stays on its row when rows above grow")
 
 -- Visual selection

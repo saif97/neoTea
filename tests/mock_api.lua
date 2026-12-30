@@ -432,9 +432,15 @@ function M.stop(id, cb)
   end, id)
 end
 
+-- The entries of a thread, also while it is not watched.
+function M.entries(id)
+  local t = find(id)
+  return t.loaded and t.entries or stored[id].entries
+end
+
 local function settle_request(id, request_id, outcome)
   local t = find(id)
-  for _, e in ipairs(t.entries) do
+  for _, e in ipairs(M.entries(id)) do
     if e.request_id == request_id then e.pending, e.outcome = false, outcome end
   end
   if outcome == "declined" then
