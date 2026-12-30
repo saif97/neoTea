@@ -31,4 +31,30 @@ for _, n in ipairs({ 0x1d159, 0x16fe4, 0x13441, 0x13442 }) do
   local example = vim.tbl_extend("force", item, { prompt = vim.fn.nr2char(n) })
   t.equal(entries.build({ example }, {}, {})[1].detail, ("\\u{%x}"):format(n), "blank or filler")
 end
+
+-- Letters Neovim joins into one cell are cut at its size limit, so a long run is escaped.
+local function detail(text)
+  return entries.build({ vim.tbl_extend("force", item, { prompt = text }) }, {}, {})[1].detail
+end
+local function widest_cell(text)
+  local widest, start, cells = 0, 1, 0
+  for _, at in ipairs(vim.str_utf_pos(text)) do
+    local now = vim.fn.strcharlen(text:sub(1, at + #vim.fn.strcharpart(text:sub(at), 0, 1) - 1))
+    if now > cells then widest, start, cells = math.max(widest, at - start), at, now end
+  end
+  return math.max(widest, #text + 1 - start)
+end
+for name, run in pairs({ devanagari = "क्", jamo = "\u{1100}", vowel = "\u{1161}" }) do
+  local raw = "go " .. run:rep(60) .. " tail"
+  t.check(widest_cell(raw) > 31, name .. " run is too long for one cell")
+  local shown = detail(raw)
+  t.check(widest_cell(shown) <= 31 and shown:find([[\u{]], 1, true) and shown:find(" tail", 1, true), name .. " run is escaped")
+end
+-- Ordinary text in these scripts looks the same.
+for _, text in ipairs({
+  "नमस्ते दुनिया, यह एक परीक्षण है", "안녕하세요 세계, 승인합니다", "สวัสดีครับ ขอบคุณมาก", "مرحبا بالعالم",
+  "👍🏽 😀 🇯🇵 🎉", "e\u{301} ñ ü",
+}) do
+  t.equal(detail(text), text, "ordinary text is not escaped: " .. text)
+end
 t.finish()

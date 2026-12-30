@@ -48,7 +48,7 @@ local function invisible(n)
 end
 
 local function request_text(text, single_line)
-  local out, from, marks, size, escapes = {}, 1, 0, 0, nil
+  local out, from, marks, size, escapes, cluster = {}, 1, 0, 0, nil, ""
   local special = single_line and "[%z\1-\31\127-\255]" or "[%z\1-\9\11-\31\127-\255]"
   while true do
     local i = text:find(special, from)
@@ -56,7 +56,9 @@ local function request_text(text, single_line)
     out[#out + 1] = text:sub(from, i - 1)
     size = size + i - from
     local b = text:byte(i)
-    if i > from or b < 194 then marks = 0 end
+    if i > from or b < 194 then
+      marks, cluster = 0, i > from and b >= 194 and text:sub(i - 1, i - 1) or ""
+    end
     local shown = b == 10 and "\\n" or b == 9 and "\\t" or ("\\x%02x"):format(b)
     from = i + 1
     if b >= 194 and b <= 244 then
@@ -66,7 +68,11 @@ local function request_text(text, single_line)
       if n <= 0x10ffff and (n < 0xd800 or n > 0xdfff) and vim.fn.nr2char(n) == char then
         -- Neovim can store more combining marks than a screen cell can draw.
         marks = vim.api.nvim_strwidth("a" .. char) == 1 and marks + 1 or 0
-        shown = (marks > 2 or invisible(n)) and ("\\u{%x}"):format(n) or char
+        -- Letters that join into one cell are cut at its size limit, which is 31 bytes.
+        local joins = cluster ~= "" and vim.fn.strcharlen(cluster .. char) == 1
+        local cut = joins and #cluster + #char > 31
+        shown = (marks > 2 or cut or invisible(n)) and ("\\u{%x}"):format(n) or char
+        cluster = shown ~= char and shown:sub(-1) or joins and cluster .. char or char
         from = i + #char
       end
     end
