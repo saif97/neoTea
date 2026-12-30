@@ -42,26 +42,31 @@ local function invisible(n)
     or n == 0x2800 or n == 0x3000 or n == 0x3164 or n >= 0xfe00 and n <= 0xfe0f
     or n == 0xfeff or n == 0xffa0 or n >= 0xfff0 and n <= 0xfffb
     or n == 0x110bd or n == 0x110cd or n >= 0x13430 and n <= 0x1343f
+    or n == 0x13441 or n == 0x13442 or n == 0x16fe4 or n == 0x1d159
     or n >= 0x1bca0 and n <= 0x1bca3 or n >= 0x1d173 and n <= 0x1d17a
     or n >= 0xe0000 and n <= 0xe0fff
 end
 
-local function request_text(text)
+local function request_text(text, single_line)
   if type(text) ~= "string" then return "" end
-  local out, from = {}, 1
+  local out, from, marks = {}, 1, 0
+  local special = single_line and "[%z\1-\31\127-\255]" or "[%z\1-\9\11-\31\127-\255]"
   while true do
-    local i = text:find("[%z\1-\9\11-\31\127-\255]", from)
+    local i = text:find(special, from)
     if not i then break end
     out[#out + 1] = text:sub(from, i - 1)
     local b = text:byte(i)
-    local shown = b == 9 and "\\t" or ("\\x%02x"):format(b)
+    if i > from or b < 194 then marks = 0 end
+    local shown = b == 10 and "\\n" or b == 9 and "\\t" or ("\\x%02x"):format(b)
     from = i + 1
     if b >= 194 and b <= 244 then
       local char = text:sub(i, i + (b < 224 and 1 or b < 240 and 2 or 3))
       local n = vim.fn.char2nr(char)
       -- Round-trip to reject truncated, overlong and stray byte sequences.
       if n <= 0x10ffff and (n < 0xd800 or n > 0xdfff) and vim.fn.nr2char(n) == char then
-        shown = invisible(n) and ("\\u{%x}"):format(n) or char
+        -- Neovim can store more combining marks than a screen cell can draw.
+        marks = vim.api.nvim_strwidth("a" .. char) == 1 and marks + 1 or 0
+        shown = (marks > 2 or invisible(n)) and ("\\u{%x}"):format(n) or char
         from = i + #char
       end
     end
@@ -120,8 +125,8 @@ local function card(item, request, provider)
       local options = {}
       for _, o in ipairs(q.options) do
         table.insert(options, {
-          label = request_text(o.label), description = request_text(o.description), value = o.value or o.label,
-          display_value = o.value and o.value ~= o.label and request_text(o.value) or nil,
+          label = request_text(o.label, true), description = request_text(o.description, true), value = o.value or o.label,
+          display_value = o.value and o.value ~= o.label and request_text(o.value, true) or nil,
         })
       end
       table.insert(entry.questions, {
