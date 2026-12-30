@@ -136,6 +136,19 @@ n:lua("for _, e in ipairs(api.thread('t2').entries) do if e.kind == 'user' then 
 n:settle(200)
 n:has("conversation", "ab.png c", "control characters are gone")
 
+-- Enter while a file is still being taken sends nothing, and keeps the text
+n:open("t1")
+n:lua("api.calls = {} api.slow.attach_clipboard = 400")
+n:keys("<Esc>", "gy", "i", "wait for it", "<CR>")
+t.equal(n:calls("send"), {}, "no message goes without the file it was meant to have")
+t.equal(n:text("input"), "wait for it", "and the text stays")
+n:settle(500)
+n:keys("<CR>")
+n:settle(300)
+local with = n:calls("send")[1]
+t.equal({ with[2], with[3][#with[3]].name }, { "wait for it", "clipboard.png" }, "once it is there, it goes with it")
+n:lua("api.slow.attach_clipboard = nil")
+
 -- An offline machine keeps the draft
 n:lua("api.attach_state = 'uploading'")
 n:open("t1")

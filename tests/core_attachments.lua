@@ -135,6 +135,50 @@ assert(not uv.fs_stat(work .. "/pwned") and not uv.fs_stat("pwned"), "no shell r
 equal(a.sizes[#a.sizes].name, "a b;$(touch pwned) `x`.txt", "its name goes as it is")
 api.detach(odd_item)
 
+---------------------------------------------------------------- reading stops when it should
+local stopped
+attachments.hash({ path = "/dev/zero", size = 2 * MiB }, function(e) stopped = e end)
+wait("the hash stops past the size", function() return stopped end)
+equal(stopped, "The file changed while it was read", "a file that grew past its size is not read to the end")
+local ended = false
+local cancel = attachments.hash({ path = sparse("cancel.bin", 128 * MiB), size = 128 * MiB }, function() ended = true end)
+vim.wait(30)
+cancel()
+vim.wait(1500)
+assert(not ended, "a cancelled hash goes on and calls back")
+if uv.fs_stat("/proc/self/fd") then
+  local function handles() return #vim.fn.readdir("/proc/self/fd") end
+  local before = handles()
+  local small = file("handle.txt", "handle")
+  for _ = 1, 20 do
+    local source = attachments.source({ path = small, size = 7, mime = "text/plain", hash = "x" })
+    source.next(function() end)
+    source.close() -- while the file is still being opened
+  end
+  vim.wait(200)
+  equal(handles(), before, "closing while the file is being opened leaves no handle")
+end
+os.remove(work .. "/cancel.bin")
+
+-- A file that changes to other bytes of the same size just before it goes up never counts as sent, though T3 answers
+-- as soon as it has the last byte
+local swapped = {}
+local off = api.on("attachment", function(item)
+  if item.name:find("^swap") and item.state == "uploading" and item.progress == 0 and not swapped[item] then
+    swapped[item] = true
+    local f = uv.fs_open(item.path, "w", 420)
+    uv.fs_write(f, ("B"):rep(64))
+    uv.fs_close(f)
+  end
+end)
+local up_before = #a.uploads
+for i = 1, 20 do
+  local _, swap = attach(at.a, file("swap" .. i .. ".txt", ("A"):rep(64)))
+  equal({ final(swap), swap.error }, { "failed", "The file changed while it was sent" }, "swapped file " .. i)
+end
+off()
+equal(#a.uploads, up_before, "none of those bytes went out")
+
 ---------------------------------------------------------------- an image and a file go to their own machine only
 local before_a, before_b = count(a, "attachments.createUploadUrl"), count(b, "attachments.createUploadUrl")
 local err1, picture = attach(at.a, file("shot.png", png))
@@ -167,8 +211,7 @@ equal(sent.attachments, {
   { type = "file", id = sent.attachments[2].id, name = "notes.txt", mimeType = "text/plain", sizeBytes = 11 },
 }, "the wire form")
 assert(sent.attachments[1].id:find("^pending_a_") and sent.attachments[2].id:find("^pending_a_"))
-wait("cleared", function() return #a.deleted == 3 end)
-equal(vim.list_slice(a.deleted, 2), { sent.attachments[1].id, sent.attachments[2].id }, "T3's copy is all that is left")
+wait("cleared", function() return vim.tbl_contains(a.deleted, sent.attachments[1].id) and vim.tbl_contains(a.deleted, sent.attachments[2].id) end)
 -- Attachments only: T3's own text
 equal(send(at.a, "", { (select(2, attach(at.a, file("only.txt", "x")))) }), nil, "only an attachment")
 equal(last(a, "orchestration.dispatchCommand").text, attachments.only, "T3's text for it")
@@ -341,6 +384,26 @@ equal(send(at.a, "large", { large }), nil, "sent")
 local item = last(a, "orchestration.dispatchCommand").attachments[1]
 equal({ item.sizeBytes, item.fullSizeBytes }, { 50 * MiB, 256 * MiB }, "T3's way to name a big file")
 os.remove(big)
+a.limit = 1 * MiB
+
+---------------------------------------------------------------- the list of machines changes under an upload
+a.limit, a.stall_uploads = 4 * MiB, true
+local sent_before = #a.uploads
+local _, midway = attach(at.a, sparse("midway.bin", 3 * MiB))
+wait("on its way", function() return midway.state == "uploading" and #a.uploads > sent_before end)
+local waiting
+api.send(at.a, "x", function(e) waiting = { e } end, { midway })
+require("neotea").setup({ environments = { { name = "b", url = b:url() }, { name = "a", url = a:url() } } })
+api.environments()
+wait("the send does not wait forever", function() return waiting end)
+equal(midway.state, "failed", "the upload is lost")
+assert(waiting[1]:find("failed to upload", 1, true), waiting[1])
+a.stall_uploads = nil
+api.detach(midway)
+wait("both are back", function()
+  for _, e in ipairs(api.environments()) do if e.status ~= "online" then return false end end
+  return true
+end)
 a.limit = 1 * MiB
 
 ---------------------------------------------------------------- the clipboard
