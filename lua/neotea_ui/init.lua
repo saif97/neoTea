@@ -116,6 +116,7 @@ local function autocmds(S)
   local function later(callback)
     return function() vim.schedule(function() if screen.on_screen(S) then callback() end end) end
   end
+  on("WinResized", function() layout.keep_width(S) end)
   on({ "VimResized", "WinResized" }, later(function() screen.relayout(S) end))
   -- Entering the tab is also how opening it again arrives. Another Neovim may have paired a machine meanwhile.
   on("TabEnter", later(function() server.refresh() open_first() screen.relayout(S) end))

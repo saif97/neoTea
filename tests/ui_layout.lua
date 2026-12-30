@@ -89,6 +89,49 @@ t.equal({ n:focus(), n:mode(), n:text("input") }, { "input", "i", "half a though
 t.equal(n:lua("return ui.state.win.sidebar == nil"), true, "sidebar hides when narrow")
 n:stop()
 
+-- The sidebar keeps the width the user gives it
+n = t.start(200, 56)
+n:open("t1")
+local function side() return n:lua("return vim.api.nvim_win_get_width(ui.state.win.sidebar)") end
+n:mouse("press", { 10, 46 })
+n:mouse("drag", { 10, 60 })
+n:mouse("release", { 10, 60 })
+n:settle()
+t.equal(side(), 60, "dragging the edge")
+n:lua("require('neotea_ui.layout').focus(ui.state, 'sidebar')")
+n:keys("5<C-w>>")
+n:settle()
+t.equal(side(), 65, "a window command")
+n:lua("ui.key(ui.state.buf.sidebar, 'sidebar.toggle')")
+n:settle()
+n:lua("ui.key(ui.state.buf.conversation, 'sidebar.toggle')")
+n:settle()
+t.equal(side(), 65, "hiding and showing keeps it")
+n:lua("vim.o.columns = 80")
+n:settle()
+n:lua("vim.o.columns = 200")
+n:settle()
+t.equal(side(), 65, "a smaller terminal does not change it")
+n:lua("vim.api.nvim_win_set_width(ui.state.win.sidebar, 3)")
+n:settle()
+t.equal(side(), 10, "it cannot be lost by dragging it shut")
+n:stop()
+
+-- A user's 'winwidth' and 'winheight' do not stretch our windows on focus, or count as a chosen width
+for _, columns in ipairs({ 150, 200 }) do
+  n = t.start(columns, 50)
+  n:open("t1")
+  n:lua("vim.o.winwidth, vim.o.winheight = 120, 999")
+  n:settle()
+  n:lua("RESIZED = 0 vim.api.nvim_create_autocmd('WinResized', { callback = function() RESIZED = RESIZED + 1 end })")
+  for _, name in ipairs({ "sidebar", "conversation", "composer", "conversation", "sidebar" }) do
+    n:lua("require('neotea_ui.layout').focus(ui.state, ...)", name)
+    n:settle(60)
+  end
+  t.equal({ n:lua("return RESIZED"), side() }, { 0, 46 }, "focus with a big 'winwidth' at " .. columns)
+  n:stop()
+end
+
 -- The card shows only known values, and gc works at every width
 n = t.start(120, 40)
 n:open("t6")
@@ -124,7 +167,7 @@ n = t.start(160, 45, [[
 n:open()
 t.equal(n:text("card"), "my card", "replaced component")
 n:has("sidebar", "broken", "a broken component shows its error")
-t.equal(n:lua("return vim.api.nvim_win_get_width(ui.state.win.sidebar)"), 30, "sidebar_width")
+t.equal(side(), 30, "sidebar_width")
 t.equal(n:lua("return { vim.api.nvim_get_hl(0, { name = 'NeoteaUserEdge' }).fg, vim.api.nvim_get_hl(0, { name = 'NeoteaMuted' }).link }"),
   { 0x112233, "Comment" }, "highlights, with the edge following its fill")
 n:keys("?", "<Esc>")

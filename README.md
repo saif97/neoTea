@@ -245,7 +245,7 @@ require("neotea").setup({
 })
 ```
 
-Two more options set sizes: `sidebar_width` (46) and `text_width` (100).
+Two more options set sizes: `sidebar_width` (46) and `text_width` (100). You can also drag the sidebar's edge or use `<C-w><` and `<C-w>>`. That width lasts until you close neotea.
 
 ### Components
 

@@ -71,7 +71,8 @@ end
 function M.open_tab(S)
   S.tab = api.nvim_open_tabpage(S.buf.conversation, false, {})
   S.win.conversation = api.nvim_tabpage_get_win(S.tab)
-  options(S.win.conversation, S.buf.conversation)
+  -- Fixed, or a user's 'winwidth' and 'winheight' stretch it on every focus.
+  options(S.win.conversation, S.buf.conversation, { winfixwidth = true, winfixheight = true })
   api.nvim_set_current_tabpage(S.tab)
   assert(api.nvim_get_current_tabpage() == S.tab, "another plugin switched away from neotea's tab")
 end
@@ -115,19 +116,30 @@ local function measure(S)
   S.pad, S.text_width = pad, text
 end
 
+local MIN_SIDE = 10
+local function side_width(S) return math.min(S.want_width or S.config.sidebar_width, vim.o.columns - 30) end
+
+-- A sidebar width we did not set is the user's, unless the terminal or 'winwidth' just changed.
+function M.keep_width(S)
+  if not M.valid(S, "sidebar") or S.columns ~= vim.o.columns or S.winwidth ~= vim.o.winwidth then return end
+  local width = api.nvim_win_get_width(S.win.sidebar)
+  if width ~= side_width(S) then S.want_width = math.max(MIN_SIDE, width) end
+end
+
 local function apply(S, composer)
   S.compact = vim.o.lines < 26
   local side = S.want_side
   if side == nil then side = M.wide() end
-  local side_width = math.min(S.config.sidebar_width, vim.o.columns - 30)
+  local columns = side_width(S)
   -- A narrow terminal has no room for it.
-  if side_width < 10 then side = false end
-  ensure(S, "sidebar", side, { split = "left", win = -1, width = side_width }, { winfixwidth = true })
-  if side then api.nvim_win_set_width(S.win.sidebar, side_width) end
+  if columns < MIN_SIDE then side = false end
+  ensure(S, "sidebar", side, { split = "left", win = -1, width = columns }, { winfixwidth = true })
+  if side then api.nvim_win_set_width(S.win.sidebar, columns) end
+  S.columns, S.winwidth = vim.o.columns, vim.o.winwidth
 
   local conv = S.win.conversation
   local height = composer({ compact = S.compact, pad = 2, text_width = 10, strip = S.strip }).height
-  ensure(S, "composer", true, { split = "below", win = conv, height = height }, { winfixheight = true })
+  ensure(S, "composer", true, { split = "below", win = conv, height = height }, { winfixwidth = true, winfixheight = true })
   api.nvim_win_set_height(S.win.composer, height)
 
   local width = api.nvim_win_get_width(conv)
