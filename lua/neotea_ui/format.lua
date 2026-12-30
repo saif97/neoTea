@@ -70,6 +70,12 @@ end
 -- What a machine that is not online is called, by its status.
 M.machine_states = { connecting = "connecting", offline = "offline", unpaired = "not paired" }
 
+-- The same, with why or what to do about it.
+function M.machine_trouble(machine)
+  local why = machine.status == "unpaired" and ":NeoteaPair " .. machine.name or machine.status == "offline" and machine.message
+  return M.machine_states[machine.status] .. (why and ": " .. draw.line(why) or "")
+end
+
 -- The mark of the provider that runs a thread.
 function M.provider_mark(provider)
   if provider == "claude" then return { "✻", "NeoteaClaude" } end

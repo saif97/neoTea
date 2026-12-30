@@ -115,12 +115,12 @@ function M.threads(S)
   return vim.tbl_filter(function(t) return t.environment == only.id end, all)
 end
 
--- `threads` as the list groups them: active, working and settled. Whether a thread on a machine that is not
--- online still works is unknown, so it stays with the active ones.
+-- `threads` as the list groups them: active, working and settled. A working thread stays in its group when its
+-- machine drops, so the list holds still.
 function M.sections(threads)
   local active, working, settled = {}, {}, {}
   for _, t in ipairs(threads) do
-    table.insert(t.settled and settled or t.status == "working" and M.live(t) and working or active, t)
+    table.insert(t.settled and settled or t.status == "working" and working or active, t)
   end
   return { active = active, working = working, settled = settled }
 end
@@ -139,7 +139,7 @@ local function context(S, name, extra)
   local win, thread, threads = S.win[name], M.thread(S), M.threads(S)
   local machines = M.machines()
   local down = {}
-  for _, m in ipairs(machines) do down[m.id] = m.status ~= "online" end
+  for _, m in ipairs(machines) do down[m.id] = m.status ~= "online" and m or nil end
   -- Rows drawn while a machine was live or not must not outlive that.
   local live = not (#machines > 1 and thread and down[thread.environment])
   if S.was_live ~= live then S.cache, S.was_live = {}, live end
@@ -149,6 +149,8 @@ local function context(S, name, extra)
     machines = machines, several = #machines > 1, machine = M.only(S),
     -- Whether what we know of a thread is current. With one machine it always is, as far as the screen can tell.
     live = function(t) return not (#machines > 1 and t and down[t.environment]) end,
+    -- The machine that makes it stale, or nil.
+    down = function(t) return #machines > 1 and t and down[t.environment] or nil end,
     missing = not thread and S.id ~= nil and S.seen == S.id, creating = not thread and S.id ~= nil and S.seen ~= S.id,
     width = win and api.nvim_win_get_width(win), height = win and api.nvim_win_get_height(win),
     pad = S.pad, text_width = S.text_width, compact = S.compact,

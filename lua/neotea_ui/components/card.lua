@@ -34,13 +34,7 @@ function M.render(ctx)
   end
 
   group(function()
-    if t.host then
-      local state
-      for _, m in ipairs(ctx.several and ctx.machines or {}) do
-        if m.id == t.environment and m.status ~= "online" then state = format.machine_states[m.status] end
-      end
-      line({ { "▤  ", "NeoteaMuted" }, { draw.line(t.host), "NeoteaText" } }, state and { { state, "NeoteaAmber" } })
-    end
+    if t.host then line({ { "▤  ", "NeoteaMuted" }, { draw.line(t.host), "NeoteaText" } }) end
     local checkout = format.checkout(t)
     if checkout then line({ { "▢  ", "NeoteaMuted" }, { checkout, "NeoteaText" } }) end
   end)

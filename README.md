@@ -63,11 +63,11 @@ neotea has no TLS. It only connects to this machine and to Tailscale addresses, 
 
 The thread list shows the threads of every machine, newest first. Each thread names its machine.
 
-Press `gm` to show one machine or all. Your own picker opens, because neotea uses `vim.ui.select`. The top of the list says which machine is shown. The choice stays until you close neotea.
+Press `gm` to show one machine or all. Your own picker opens, because neotea uses `vim.ui.select`. The name of the shown machine stands beside `neotea` at the top of the list. The choice stays until you close neotea.
 
-A machine that is not online is listed under the New thread row, with its state: connecting, offline or not paired. The title bar says so too, so you see it with the list hidden. A machine that is not paired shows the command to pair it, such as `:NeoteaPair desktop`.
+The top of the list also counts the machines that are not online, such as `2 offline`. `gm` says which ones, and why: the error, or the command to pair, such as `:NeoteaPair desktop`. When the open thread's machine is not online, the frame of the message box says so.
 
-Threads of a machine that is not online are dimmed and show no state, since what you see may be old. Sending, approving or stopping there says the machine is offline. Your draft stays.
+Threads of a machine that is not online keep their place and show what was last known. One that was working says Offline or Connecting instead, since whether it still works is unknown. Sending, approving or stopping there says the machine is offline. Your draft stays.
 
 A thread you opened before shows at once, and then catches up. For this neotea keeps a copy of it in `stdpath("cache")/neotea/threads/`, in plain text that only your user can read. A copy goes when the thread is deleted while neotea is connected, or 30 days after it was last written. You can delete the folder at any time.
 
@@ -75,7 +75,7 @@ A thread you opened before shows at once, and then catches up. For this neotea k
 
 The info card shows CPU, memory and disk of the machine the thread runs on.
 
-With one machine, none of this shows.
+With one machine, none of this shows. With several, the layout is the same.
 
 ## Commands
 
@@ -274,6 +274,7 @@ action  = { "open", thread_id }  -- a name from actions.lua with its arguments, 
 | `show_working`, `show_settled` | Whether each fold is open |
 | `machines`, `machine`, `several` | The API's machines. A `status` other than `online` is `connecting`, `offline` or `unpaired`. The one shown in the list, or nil for all. Whether there are several |
 | `live(thread)` | False for a thread on a machine that is not online, when there are several. What you know of it is old |
+| `down(thread)` | The machine that is not online in that case, or nil |
 | `connection` | The open thread's environment, or the best connected one |
 | `width`, `height`, `focused` | The component's window. For `help`, `height` is the most that fits |
 | `pad`, `text_width` | Left margin and width of the text column |

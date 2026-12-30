@@ -2,7 +2,7 @@
 local draw, format, layout, screen, server = require("neotea_ui.draw"), require("neotea_ui.format"), require("neotea_ui.layout"), require("neotea_ui.screen"),
   require("neotea.api")
 
--- As the thread list says it.
+-- As the thread list says it. For a machine that is not online, its state stands here for every thread.
 local words = { working = "Working", done = "Done", needs = "Needs you", failed = "Failed", idle = "Idle" }
 
 local function label(t, several)
