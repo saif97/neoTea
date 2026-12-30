@@ -153,9 +153,18 @@ Thread = {
   changes,      -- { added, removed }?     (when known)
   loaded,       -- boolean: entries are present
   has_earlier,  -- boolean
-  active_run,   -- current run id, if any
-  queue,        -- { id, text, held, position, editable }[] in queue order while watched. held = paused
+  active_run, active_status, -- id and status of the latest active, non-queued run in the thread stream, if any
+  queue_held,   -- true if any queued run is paused, including hidden runs
+  queue,        -- QueueItem[] sorted by position then ordinal, nil when unwatched or disconnected
   entries,      -- Entry[], oldest first
+}
+
+QueueItem = {
+  id, message, updated, -- run id, user message id, message updatedAt (if present)
+  text, held,           -- cleaned text, whether this run is paused
+  position, ordinal,    -- queue position (defaults to run ordinal), run ordinal
+  editable,             -- complete text unchanged by cleaning, no extra context
+  own_turn,             -- fresh context or an output schema requires a separate turn
 }
 
 Entry =
@@ -201,7 +210,8 @@ A finished run shows like the web UI: user message, one folded `work` entry, fin
 - Components: `sidebar`, `conversation`, `composer`, `card`, `help`. Each is one file returning a table. A user replacement has the same shape. Document the shape in the README.
 - Every action has a named key that the user can change. `lua/neotea_ui/keys.lua` lists them.
 - `find` (ours, `/` in the thread list, `g/` anywhere) offers every thread of every machine through `vim.ui.select` with `kind = "neotea_thread"`. Choosing one opens it, undoing a machine filter or a folded settled group if they hide it.
-- `queue` (`Ctrl-s`) leaves a follow-up with T3. It stays out of the conversation until it starts. `queued` (`gq` or a click on the count) offers early delivery, removal and, for complete text without extra context, editing in a separate buffer. Check the thread, active run and picked item again before applying a change.
+- `queue` (`Ctrl-s`) leaves a follow-up with T3. It stays out of the conversation until it starts. `queued` (`gq` or a click on the count) offers removal and, for `editable` items, editing in a separate buffer. Start is available when idle. Starting a paused message resumes the whole queue. Steering requires an active run that isn't waiting and an item without `own_turn`.
+- Before a queue action, verify the same UI, thread and environment are on screen and connected. Edit and remove require the selected item to be unchanged and still queued. Start and steer require the entire queue, `queue_held` and `active_run` to match the picker snapshot and `active_status` to be different from `waiting`.
 - Completion runs after a short pause or on `complete` (`Ctrl-Space`). Search the worktree or project on its own machine for `@` files. Use the provider's workspace catalogue when available for `/` commands and `$` skills. Ignore stale replies. While the menu is open, `Enter` accepts without sending.
 - `machine` (ours, `gm`) shows the threads of one machine or of all, through `vim.ui.select`. The choice lasts until neotea closes.
 - `modelPicker.toggle`, `composer.effort` and `composer.mode` (T3's names, `go`, `ge`, `ga`) choose the model, effort and permission mode through `vim.ui.select`. A click on the model, effort or mode in the message box does the same. On an open thread the choice goes to the thread and machine that were on screen when the picker opened. If either has changed by the time you choose, nothing is sent and it says so. On a new thread the choice stays with its draft until the thread is created, and a failed create keeps it. Without a choice nothing differs from before. Full access is labelled in the list, is never first and is never marked unless it is in use. Nothing but the mode picker changes the mode.

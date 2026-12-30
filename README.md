@@ -133,7 +133,11 @@ Your draft stays with its thread, and a failed send puts the text back. Drafts a
 
 `Enter` starts a turn or steers the agent while it works. Use `Ctrl-s` to give T3 a follow-up for after the current turn. Send the first message of a new thread with `Enter`.
 
-Press `gq` or click the queued count above the message box. Pick a message, then **Steer now** if the agent is working, **Start now** if it is idle, or **Remove**. **Edit** opens plain text in a separate window and keeps your draft. Save with `Ctrl-s` or cancel with `q` in normal mode.
+Press `gq` or click the queued count above the message box. Pick a message, then choose **Remove** or one of the following actions.
+
+- **Start now** runs the selected message when the agent is idle. If paused, **Start now and resume queue** resumes the whole queue.
+- **Steer now** sends the message to the active turn unless the agent is waiting for input or the message needs its own turn.
+- **Edit** is available only for complete text shown unchanged, with no extra context. It opens a separate window and keeps your draft. Save with `Ctrl-s` or cancel with `q` in normal mode.
 
 ## Completion
 
