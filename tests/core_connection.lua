@@ -15,7 +15,10 @@ local thread = { id = "t", projectId = "p", title = "SURROGATE", status = "compl
   latestRunCompletedAt = "2020-01-02T00:00:00Z", modelSelection = { model = "sample" } }
 server.shell.threads = { thread, vim.tbl_extend("force", thread, { id = "child", lineage = { relationshipToParent = "subagent" } }) }
 server.shell.projects = { { id = "p", title = "Demo" } }
-local function text(value) server.bounded.projection.visibleTurnItems = { { item = { id = "a", type = "user_message", text = value } } } end
+local function text(value)
+  server.bounded.snapshotSequence = server.bounded.snapshotSequence + 1
+  server.bounded.projection.visibleTurnItems = { { item = { id = "a", type = "user_message", text = value } } }
+end
 
 -- Token files from before several machines are removed, and nothing else is.
 vim.fn.mkdir(dir .. "/neotea", "p")
@@ -80,6 +83,7 @@ wait("complete", function() return api.thread(id).entries[2].text == "Complete" 
 assert(#api.thread(id).entries == 2 and not api.thread(id).entries[2].streaming and online())
 api.watch(nil)
 assert(not api.thread(id).loaded)
+require("neotea.cache").forget("server-1", "t")
 server.status["/api/orchestration/threads/t/bounded"] = 500
 api.watch(id)
 wait("thread error", function() return api.thread(id).entries[1] ~= nil end)

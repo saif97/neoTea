@@ -1,5 +1,5 @@
 -- A small T3 server on loopback with real sockets, in the test's own process. Two of them make two machines.
--- Fields to set: id, token, code (a pairing code), expires_in, protocol, shell, bounded, status[path], body[path], silent.
+-- Fields to set: id, token, code (a pairing code), expires_in, protocol, shell, bounded, status[path], body[path], silent, hold (a path: its reply waits for release()).
 -- It records `received` (every byte but those of an upload), `calls` (each RPC) and `connections`.
 -- An upload (POST /api/attachments/upload/...) is counted, never kept: `uploads` holds { url, size, first, last, type, count }
 -- for each one, where `first` and `last` are its first and last 32 bytes. Set `upload_status` to refuse them, or `stall_uploads` to take the bytes and never answer.
@@ -15,7 +15,7 @@ function M.sandbox()
   vim.fn.mkdir(dir .. "/.t3/userdata", "p")
   vim.fn.mkdir(dir .. "/bin", "p")
   local stdpath = vim.fn.stdpath
-  vim.fn.stdpath = function(what) return what == "state" and dir or stdpath(what) end
+  vim.fn.stdpath = function(what) return (what == "state" or what == "cache") and dir or stdpath(what) end
   vim.env.HOME, vim.env.PATH = dir, dir .. "/bin:" .. vim.env.PATH
   return dir
 end
@@ -55,13 +55,19 @@ function M:exit(id, message, tag)
     or { _tag = "Success", value = vim.empty_dict() } })
 end
 
+-- A thread that moved on since the client's copy. T3 replays the events or sends a snapshot; here it is always the latter.
+function M:resume(msg)
+  if msg.tag ~= "orchestration.subscribeThread" or msg.payload.afterSequence >= self.bounded.snapshotSequence then return end
+  self:push(msg.tag, vim.tbl_extend("force", self.bounded, { kind = "snapshot" }))
+end
+
 function M:message(text)
   local msg = vim.json.decode(text)
   if msg._tag == "Ping" then return self:write({ _tag = "Pong" }) end
   if msg._tag == "Interrupt" then self.interrupted = msg.requestId end
   if msg._tag ~= "Request" then return end
   self.calls[#self.calls + 1] = { method = msg.tag, args = msg.payload, id = msg.id }
-  if msg.tag:find("subscribe", 1, true) then self.streams[msg.tag] = msg.id; return end
+  if msg.tag:find("subscribe", 1, true) then self.streams[msg.tag] = msg.id; return self:resume(msg) end
   if self.answer then
     local value = self.answer(msg.tag, msg.payload)
     if value == false then return end
@@ -99,6 +105,10 @@ end
 
 function M:request(sock, head, body)
   local path = head:match("^%u+ ([^ ?]+)")
+  if self.hold == path then
+    self.release = function() self.hold = nil; self:request(sock, head, body) end
+    return
+  end
   if self.status[path] then return reply(sock, self.status[path], "{}") end
   if self.body[path] then return reply(sock, 200, self.body[path]) end
   if path == "/.well-known/t3/environment" then
