@@ -8,7 +8,7 @@ for _, only_tab in ipairs({ false, true }) do
     vim.api.nvim_create_autocmd("VimLeavePre", { callback = function() vim.cmd("mksession! " .. SESSION) end })
   ]])
   n:open("t1")
-  n:keys("?")
+  n:keys("g?")
   if only_tab then n:lua("vim.cmd('tabonly')") end
   local options = n:lua("return vim.o.sessionoptions")
 
