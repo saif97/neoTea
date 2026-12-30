@@ -11,6 +11,17 @@ function M.notify(message, level)
   vim.notify("neotea: " .. draw.clip(draw.line(message), math.max(20, vim.o.columns - 30)), level or vim.log.levels.ERROR)
 end
 
+-- Explain why a key did nothing. Echoed, not notified: a notification plugin's float could
+-- cover the very request this is about. A held key shows it once.
+local hinted = { text = nil, at = 0 }
+function M.hint(message)
+  local now = vim.uv.hrtime()
+  local again = hinted.text == message and now - hinted.at < 1e9
+  hinted.text, hinted.at = message, now
+  if again then return end
+  api.nvim_echo({ { "neotea: " .. draw.clip(draw.line(message), math.max(20, vim.o.columns - 30)) } }, false, {})
+end
+
 function M.valid(S, name) return S.win[name] ~= nil and api.nvim_win_is_valid(S.win[name]) end
 
 function M.name_of(S, win)

@@ -226,7 +226,7 @@ local function confirmed(ui, id)
   local e, rec, hidden = requests.confirm(S, id)
   if e then return e end
   if not rec then return screen.redraw(S) end
-  if rec.obscured then notify("A float covers the request.", vim.log.levels.INFO); return end
+  if rec.obscured then return layout.hint("A float covers the request.") end
   if hidden then
     layout.close_popup(S)
     if S.card_covers and layout.valid(S, "card") then
@@ -235,7 +235,7 @@ local function confirmed(ui, id)
     end
     requests.reveal(S, rec)
   end
-  notify("Read the request, then press the key again.", vim.log.levels.INFO)
+  layout.hint("Read the request, then press the key again.")
 end
 
 function A.respond(ui, id, decision)

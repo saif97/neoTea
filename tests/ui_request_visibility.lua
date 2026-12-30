@@ -9,13 +9,15 @@ n:lua([[
   cover = vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), false, {
     relative = "editor", row = pos.row - 1, col = pos.col - 1, height = 1, width = 18, focusable = false,
   })
-  notices = {}
+  notices, echoes = {}, {}
   vim.notify = function(text) table.insert(notices, text) end
+  vim.api.nvim_echo = function(chunks) table.insert(echoes, chunks[1][1]) end
 ]])
 n:settle()
-n:keys("a")
+n:keys("a", "a", "a", "a")
 t.equal(n:calls("respond"), {}, "an unrelated float covers the command")
-t.equal(n:lua("return notices"), { "neotea: A float covers the request." }, "one explanation")
+t.equal(n:lua("return echoes"), { "neotea: A float covers the request." }, "one explanation, however long the key is held")
+t.equal(n:lua("return notices"), {}, "not through a notification another plugin may draw")
 n:lua([[
   vim.api.nvim_win_set_config(cover, { relative = "editor", row = 0, col = 0 })
   redraw()
@@ -31,12 +33,14 @@ n:lua([[
   api.thread("t3").entries[4].detail = ("read each line\n"):rep(60)
   redraw()
 ]])
+n:lua([[ echoes = {}; vim.api.nvim_echo = function(chunks) table.insert(echoes, chunks[1][1]) end ]])
 n:keys("G", "a")
 local function seen() return n:lua("return ui.state.shown.t3q.seen") end
 local first = seen()
 t.check(first > 0, "revealed the first page")
 n:keys("a", "a", "a", "a", "a", "a")
 t.equal(seen(), first, "rapid repeats cannot page past unread text")
+t.equal(n:lua("return echoes"), { "neotea: Read the request, then press the key again." }, "a held key hints once")
 n:settle(450)
 n:keys("a")
 t.check(seen() > first, "a deliberate press reveals the second page")
