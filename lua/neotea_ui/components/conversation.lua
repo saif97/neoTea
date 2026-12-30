@@ -261,34 +261,12 @@ function M.render(ctx)
   return rows
 end
 
--- With several machines, the right side of the bar names the open thread's machine, and any other that is not online.
-local function machines(ctx)
-  local t, right, others, trouble = ctx.thread, {}, {}, false
-  for _, m in ipairs(ctx.machines) do
-    local down = m.status ~= "online"
-    trouble = trouble or down
-    if t and m.id == t.environment then
-      local text = "▤ " .. draw.line(m.name) .. (down and " " .. format.machine_states[m.status] or "")
-      right[1] = { text .. "  ", down and "NeoteaAmber" or "NeoteaMuted" }
-    elseif down then
-      others[#others + 1] = draw.line(m.name) .. " " .. format.machine_states[m.status]
-    end
-  end
-  if #others > 0 then
-    right[#right + 1] = { draw.clip(table.concat(others, ", "), math.floor(ctx.width / 3)) .. "  ", "NeoteaAmber" }
-  end
-  if not trouble then right[#right + 1] = { ctx.key("help") .. "  keys  ", "NeoteaDim" } end
-  return right
-end
-
--- The bar above the conversation.
+-- The bar above the conversation. With several machines, the message box says when the thread's one is not online.
 function M.title(ctx)
   local t = ctx.thread
   local right = { { ctx.key("help") .. "  keys  ", "NeoteaDim" } }
   local connection = ctx.connection
-  if ctx.several then
-    right = machines(ctx)
-  elseif connection.status ~= "online" then
+  if not ctx.several and connection.status ~= "online" then
     right = { { draw.clip(draw.line(connection.message or connection.status), math.floor(ctx.width / 2)) .. "  ", "NeoteaAmber" } }
   end
   if not t then return draw.spread(ctx.width, {}, right) end

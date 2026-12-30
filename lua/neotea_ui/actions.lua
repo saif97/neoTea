@@ -166,7 +166,7 @@ function A.machine(ui)
   vim.list_extend(choices, screen.machines())
   local function item(m)
     local text = draw.line(m.name)
-    if m.status and m.status ~= "online" then text = text .. "  (" .. format.machine_states[m.status] .. ")" end
+    if m.status and m.status ~= "online" then text = text .. "  (" .. format.machine_trouble(m) .. ")" end
     return (m.id == (only and only.id) and "● " or "  ") .. text
   end
   vim.ui.select(choices, { prompt = "Show threads from", format_item = item }, function(choice)

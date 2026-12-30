@@ -28,9 +28,8 @@ end
 
 function M.placeholder(ctx)
   local t = ctx.thread
-  if t and not ctx.live(t) then return draw.line(t.host) .. " is offline" end
   if not t or #t.entries == 0 then return "Ask for anything" end
-  if t.status == "working" then return "Steer the agent, or " .. ctx.key("thread.stop") .. " to stop" end
+  if t.status == "working" and ctx.live(t) then return "Steer the agent, or " .. ctx.key("thread.stop") .. " to stop" end
   return "Ask for follow-up changes"
 end
 
@@ -58,10 +57,16 @@ function M.render(ctx)
     return row
   end
   local rows = { { left, { "╭" .. ("─"):rep(tw + 2) .. "╮", "NeoteaBorder" } } }
-  if t.queue and #t.queue > 0 then
-    local label = draw.clip((" %d queued · %s "):format(#t.queue, ctx.key("queued")), tw)
-    rows[1] = { left, { "╭─", "NeoteaBorder" }, { label, "NeoteaText", act = { "queued" } },
-      { ("─"):rep(tw + 1 - draw.width(label)) .. "╮", "NeoteaBorder" } }
+  -- In the frame, so that it moves nothing and a draft does not hide it.
+  local label
+  if ctx.thread and not ctx.live(ctx.thread) then
+    label = { (" %s is %s "):format(draw.line(ctx.connection.name), format.machine_trouble(ctx.connection)), "NeoteaAmber" }
+  elseif t.queue and #t.queue > 0 then
+    label = { (" %d queued · %s "):format(#t.queue, ctx.key("queued")), "NeoteaText", act = { "queued" } }
+  end
+  if label then
+    label[1] = draw.clip(label[1], tw)
+    rows[1] = { left, { "╭─", "NeoteaBorder" }, label, { ("─"):rep(tw + 1 - draw.width(label[1])) .. "╮", "NeoteaBorder" } }
   end
   local files = ctx.attachments or {}
   for i = 1, math.min(#files, M.max_strip) do
