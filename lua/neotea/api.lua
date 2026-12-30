@@ -71,10 +71,11 @@ end
 local function close_view(keep)
   local old = current
   current = nil
+  if old and old.unsuggest then old.unsuggest() end
   if old and old.cancel then old.cancel() end
   if old and old.changed and old.server and old.sequence then cache.save(old.server, old.id, view.save(old)) end
   local thread = M.thread(watched)
-  if thread then thread.queue = nil end
+  if thread then thread.queue, thread.suggestion = nil, nil end
   if thread and not keep then
     thread.context, thread.subagents, thread.loaded, thread.has_earlier, thread.entries = nil, nil, false, false, {}
   end
@@ -129,7 +130,7 @@ local function subscribe()
     drop()
     v.failed = true
     local now = env.store:get(v.id)
-    now.queue = nil
+    now.queue, now.suggestion = nil, nil
     -- Below what is shown, which may be old.
     now.entries = vim.tbl_filter(function(e) return e.id ~= "load" end, now.entries)
     table.insert(now.entries, { kind = "error", id = "load", text = message,
@@ -138,6 +139,17 @@ local function subscribe()
   end
   visit(v.public, true)
   local session = env.session
+  -- Null takes the last one back. Without this stream there is just no suggestion, so an error is no news.
+  v.unsuggest = session.rpc("orchestration.subscribePromptSuggestion", { threadId = v.id }, function(_, suggestion)
+    if current ~= v or v.failed then return end
+    v.suggestion = suggestion
+    local now = env.store:get(v.id)
+    if not now or not v.index then return end -- not loaded yet: build() adds it
+    local text = view.suggestion(v)
+    if text == now.suggestion then return end
+    now.suggestion = text
+    emit("thread", v.public)
+  end, true)
   local load
   local function follow(resumed)
     v.cancel = session.rpc("orchestration.subscribeThread", {

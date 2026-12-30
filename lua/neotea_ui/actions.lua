@@ -533,6 +533,13 @@ function A.newline() api.nvim_put({ "", "" }, "c", false, true) end
 
 function A.complete(ui) require("neotea_ui.completion").request(ui, true) end
 A.queued = require("neotea_ui.queue").open
+-- Puts it in the message box and sends nothing. Without one, the key is left to Neovim.
+function A.suggestion(ui)
+  local text = screen.suggestion(ui.state)
+  if not text then return false end
+  drafts.append(ui.state.id, text)
+end
+
 function A.queue(ui) A.send(ui, true) end
 
 function A.send(ui, queued)
