@@ -84,12 +84,17 @@ end
 ---------------------------------------------------------------- reading
 -- Pieces of a file for http. `next(cb)` calls cb(err, data) on the main loop, and cb() at the end.
 local function reader(path)
-  local fd, offset = nil, 0
+  local fd, offset, closed = nil, 0, false
   local r = {}
-  function r.close() if fd then uv.fs_close(fd) fd = nil end end
+  -- Closing ends it. A read or open still under way does nothing when it comes back, and gives its handle up.
+  function r.close()
+    closed = true
+    if fd then uv.fs_close(fd) fd = nil end
+  end
   function r.next(cb)
     local function read()
       uv.fs_read(fd, CHUNK, offset, vim.schedule_wrap(function(err, data)
+        if closed then return end
         if err then r.close() return cb("Cannot read the file") end
         if #data == 0 then r.close() return cb() end
         offset = offset + #data
@@ -98,6 +103,10 @@ local function reader(path)
     end
     if fd then return read() end
     uv.fs_open(path, "r", 420, vim.schedule_wrap(function(err, opened)
+      if closed then
+        if not err then uv.fs_close(opened) end
+        return
+      end
       if err then return cb("Cannot read the file") end
       fd = opened
       read()
@@ -111,13 +120,18 @@ end
 local function chunk_hash(data) return vim.fn.sha256(vim.base64.encode(data)) end
 local function total(hashes) return vim.fn.sha256(table.concat(hashes)) end
 
--- Read the file and note its hash. `cb(err, hash)`.
+-- Read the file and note its hash. `cb(err, hash)`. Returns a function that stops it, after which `cb` is not called.
+-- It stops by itself at more than the size that was noted.
 function M.hash(file, cb)
   local r, hashes, size = reader(file.path), {}, 0
   local function step(err, data)
     if err then return cb(err) end
     if data then
       size = size + #data
+      if size > file.size then
+        r.close()
+        return cb("The file changed while it was read")
+      end
       hashes[#hashes + 1] = chunk_hash(data)
       return r.next(step)
     end
@@ -125,6 +139,7 @@ function M.hash(file, cb)
     cb(nil, total(hashes))
   end
   r.next(step)
+  return r.close
 end
 
 -- The body for http. At the end it fails if what went out is not what was read when the file was attached.
@@ -135,12 +150,18 @@ function M.source(file)
     next = function(cb)
       r.next(function(err, data)
         if err then return cb(err) end
+        local function changed()
+          r.close()
+          cb("The file changed while it was sent")
+        end
         if data then
           size = size + #data
           hashes[#hashes + 1] = chunk_hash(data)
+          -- T3 answers as soon as the last byte is in, so the last piece is held back until the whole is known to be right.
+          if size > file.size or (size == file.size and total(hashes) ~= file.hash) then return changed() end
           return cb(nil, data)
         end
-        if size ~= file.size or total(hashes) ~= file.hash then return cb("The file changed while it was sent") end
+        if size ~= file.size or total(hashes) ~= file.hash then return changed() end
         cb()
       end)
     end,
