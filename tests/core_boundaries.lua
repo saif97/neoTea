@@ -66,3 +66,16 @@ local set = vim.keymap.set
 vim.keymap.set = function(_, _, callback) callback() end
 for _, area in ipairs({ "s", "c", "i", "p", "a" }) do keys.map(0, area, {}, { key = key }) end
 vim.keymap.set = set
+
+-- The docs list every default key, on one line with its name.
+vim.g.maplocalleader = nil
+for file, quote in pairs({ ["README.md"] = "`", ["doc/neotea.txt"] = "" }) do
+  local lines = vim.fn.readfile(file)
+  for _, k in ipairs(keys.help({})) do
+    local lhs = k.lhs:gsub("^\\", "<localleader>")
+    local found = vim.iter(lines):any(function(line)
+      return line:find(quote .. lhs .. quote, 1, true) and line:find(quote .. k.action .. quote, 1, true)
+    end)
+    assert(found, file .. " does not list " .. lhs .. " for " .. k.action)
+  end
+end

@@ -12,7 +12,7 @@ n:keys(" only", "<CR>")
 t.equal(n:calls("send"), {}, "nothing is sent")
 t.equal({ n:lua("return ui.state.id"), n:text("input"), n:mode() }, { "t1", "for t1 only", "i" }, "the text stays put")
 n:has("conversation", "This thread is gone")
-n:keys("<Esc>", "<Esc>", "]")
+n:keys("<Esc>", "<Esc>", "]t")
 t.equal({ n:lua("return ui.state.id"), n:text("input") }, { "t2", "" }, "another thread starts clean")
 n:stop()
 

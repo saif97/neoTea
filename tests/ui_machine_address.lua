@@ -48,7 +48,7 @@ t.check(n:lua("return require('neotea.api').threads()[1].id") ~= old, "its threa
 n:keys("<CR>")
 n:keys("<C-c>")
 n:keys("<Esc>", "<Esc>")
-n:keys("x")
+n:keys("\\s")
 n:settle(300)
 t.equal({ reached(a), reached(b) }, { 0, 0 }, "send, stop and settle reach neither machine")
 t.equal(n:lua("return vim.api.nvim_buf_get_lines(ui.state.buf.input, 0, -1, false)"), { "my draft" }, "the draft is still there")
