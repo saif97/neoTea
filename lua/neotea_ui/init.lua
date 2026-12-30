@@ -229,7 +229,7 @@ function M.open()
   if S and S.tab and api.nvim_tabpage_is_valid(S.tab) then return api.nvim_set_current_tabpage(S.tab) end
   M.close()
   S = { config = config.ui, win = {}, buf = {}, rows = {}, folds = {}, picks = {}, cache = {}, shown = {}, asked = {},
-    bodies = {}, clocks = {}, off = {}, draw_ms = 0, follow = true, from = api.nvim_get_current_tabpage() }
+    bodies = {}, clocks = {}, off = {}, machines = {}, projects = {}, draw_ms = 0, follow = true, from = api.nvim_get_current_tabpage() }
   M.state = S
   local ok, err = xpcall(start, function(e) return tostring(e) end, S)
   if ok then return end

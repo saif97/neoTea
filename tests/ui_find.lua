@@ -78,7 +78,7 @@ n:stop()
 n = t.start(160, 60, "api.several()")
 n:lua(pick)
 n:open("t1")
-n:lua("CHOICE = 3 ui.state.machine = 'devbox'")
+n:lua("CHOICE = 3 ui.state.machines = { devbox = true }")
 list(n) n:keys("\\/")
 t.check(n:lua("return PICKED.items[1]"):find("Fix the grocery list import  ·  recipes  ·  laptop  ·  offline", 1, true),
   "with several machines the line names the machine: " .. n:lua("return PICKED.items[1]"))
@@ -90,7 +90,13 @@ list(n) n:keys("\\/")
 t.check(vim.tbl_contains(n:lua("return PICKED.items"), "Ship the nightly backup  ·  recipes  ·  laptop  ·  Needs you"), "online, it says Needs you")
 n:lua("CHOICE = " .. index(n, "laptop/t1"))
 list(n) n:keys("\\/")
-t.equal(n:lua("return { ui.state.id, ui.state.machine == nil }"), { "laptop/t1", true }, "choosing one the filter hides shows all machines")
+t.equal(n:lua("return { ui.state.id, next(ui.state.machines) == nil }"), { "laptop/t1", true }, "choosing one the filter hides shows all machines")
+n:lua("ui.state.machines, ui.state.projects = { devbox = true }, { ['laptop/p2'] = true } ui.show('t1')")
+n:lua("CHOICE = " .. index(n, "laptop/t1"))
+list(n) n:keys("\\/")
+t.equal(n:lua("return ui.state.id"), "laptop/t1", "it opens")
+t.check(vim.tbl_contains(n:lua("return vim.tbl_map(function(t) return t.id end, screen.threads(ui.state))"), "laptop/t1"),
+  "and is in the list, whatever project was chosen on its machine")
 n:stop()
 
 -- The command opens neotea first

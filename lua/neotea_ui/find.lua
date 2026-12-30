@@ -1,4 +1,4 @@
--- Find a thread: every thread of every machine, or of the project shown, in the user's own vim.ui.select, open ones first, settled ones after.
+-- Find a thread: every thread of every machine, or of the projects shown, in the user's own vim.ui.select, open ones first, settled ones after.
 local draw, format, layout, screen, server = require("neotea_ui.draw"), require("neotea_ui.format"), require("neotea_ui.layout"), require("neotea_ui.screen"),
   require("neotea.api")
 
@@ -24,8 +24,8 @@ end
 
 return function(ui)
   local S, several = ui.state, screen.several()
-  local project, threads = screen.project(S), ordered(screen.project_threads(S))
-  local where = project and " in " .. draw.line(project.title) or ""
+  local projects, threads = screen.shown_projects(S), ordered(screen.project_threads(S))
+  local where = #projects > 0 and " in " .. format.names(projects, "title", "projects") or ""
   if #threads == 0 then return layout.notify("There are no threads" .. where .. " yet.", vim.log.levels.INFO) end
   vim.ui.select(threads, {
     prompt = "Find a thread" .. where, kind = "neotea_thread", format_item = function(t) return label(t, several) end,
@@ -34,8 +34,7 @@ return function(ui)
     local t
     for _, now in ipairs(server.threads()) do if now.id == choice.id then t = now end end
     if not t then return layout.notify("That thread is gone.") end
-    local only = screen.only(S)
-    if only and only.id ~= t.environment then S.machine = nil end
+    screen.unhide(S, t)
     if t.settled then S.show_settled = true end
     ui.run({ "open", t.id })
   end)

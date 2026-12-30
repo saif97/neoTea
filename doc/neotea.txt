@@ -15,7 +15,7 @@ COMMANDS                                                     *neotea-commands*
                         Without a path, the current buffer's file.
 :NeoteaDiff             Open the thread's changes.             *:NeoteaDiff*
 :NeoteaFind             Find a thread in all machines.         *:NeoteaFind*
-                        With a project shown, only in that project.
+                        With some projects shown, only in those.
 :NeoteaPair [name]      Pair with another machine.             *:NeoteaPair*
 
 ==============================================================================
@@ -53,11 +53,11 @@ Ctrl-c           thread.stop
 <localleader>n   chat.new
                  New thread
 <localleader>/   find
-                 Find a thread in all machines, or in the project shown
+                 Find a thread in all machines, or in the projects shown
 <localleader>M   machine
-                 Show the threads of one machine, or of all
+                 Show the threads of some machines, or of all
 <localleader>P   project
-                 Show the threads of one project, or of all
+                 Show the threads of some projects, or of all
 <localleader>m   modelPicker.toggle
                  Choose the model
 <localleader>e   composer.effort

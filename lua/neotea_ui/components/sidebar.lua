@@ -48,19 +48,20 @@ local function header(ctx, action, title, count, open)
   return line(ctx, action, { action }, { { title, "NeoteaMuted" } }, { { count .. (open and "  ⌄" or "  ›"), "NeoteaMuted" } })
 end
 
--- The name, then the machine and the project shown, if not all. A click on the project opens its picker. With several
+-- The name, then the machines and projects shown, if not all. A click on the projects opens their picker. With several
 -- machines, a click elsewhere opens theirs, which says how each one is.
 local function title(ctx)
-  local project = ctx.project and { " · " .. draw.line(ctx.project.title), "NeoteaMuted", act = { "project" } }
+  local projects = #ctx.shown_projects > 0
+    and { " · " .. format.names(ctx.shown_projects, "title", "projects"), "NeoteaMuted", act = { "project" } } or nil
   if not ctx.several then
     local status = ctx.connection.status
-    return draw.spread(ctx.width, { { "  neo", "NeoteaBold" }, { "tea", "NeoteaMuted" }, project }, {
+    return draw.spread(ctx.width, { { "  neo", "NeoteaBold" }, { "tea", "NeoteaMuted" }, projects }, {
       status ~= "online" and { status .. "  ", status == "connecting" and "NeoteaDim" or "NeoteaAmber" } or { "" },
     })
   end
   local name = { { "neo", "NeoteaBold" }, { "tea", "NeoteaMuted" } }
-  if ctx.machine then name[3] = { " · " .. draw.line(ctx.machine.name), "NeoteaMuted" } end
-  name[#name + 1] = project
+  if #ctx.shown_machines > 0 then name[3] = { " · " .. format.names(ctx.shown_machines, "name", "machines"), "NeoteaMuted" } end
+  name[#name + 1] = projects
   return line(ctx, "machine", { "machine" }, name)
 end
 

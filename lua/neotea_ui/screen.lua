@@ -101,33 +101,47 @@ function M.live(thread)
   return not (thread and M.several() and M.down(thread))
 end
 
--- The machine the list is limited to, or nil for all of them.
-function M.only(S)
-  for _, env in ipairs(server.environments()) do
-    if env.id == S.machine then return env end
-  end
+-- The list can be limited to some machines and some projects. S.machines and S.projects hold the ids chosen. An empty
+-- list from the two functions below means no limit.
+local function allows(list, id)
+  for _, item in ipairs(list) do if item.id == id then return true end end
+  return #list == 0
 end
 
--- The project the list is limited to, or nil for all of them.
-function M.project(S)
-  if not S.project then return end
-  for _, p in ipairs(server.projects()) do
-    if p.id == S.project then return p end
-  end
+function M.shown_machines(S)
+  return vim.tbl_filter(function(m) return S.machines[m.id] end, server.environments())
 end
 
--- The threads of the project shown, or all of them, whatever machine is shown.
+-- Projects of a machine that is not shown do not count, but stay chosen for when it is.
+function M.shown_projects(S)
+  if not next(S.projects) then return {} end
+  return vim.tbl_filter(function(p) return S.projects[p.id] end, M.projects(S))
+end
+
+-- The projects of the machines shown.
+function M.projects(S)
+  local machines = M.shown_machines(S)
+  return vim.tbl_filter(function(p) return allows(machines, p.environment) end, server.projects())
+end
+
+-- The threads of the projects shown, or all of them, whatever machines are shown.
 function M.project_threads(S)
-  local all, project = server.threads(), M.project(S)
-  if not project then return all end
-  return vim.tbl_filter(function(t) return t.project_id == project.id end, all)
+  local projects = M.shown_projects(S)
+  return vim.tbl_filter(function(t) return allows(projects, t.project_id) end, server.threads())
 end
 
 -- The threads in the list.
 function M.threads(S)
-  local all, only = M.project_threads(S), M.only(S)
-  if not only then return all end
-  return vim.tbl_filter(function(t) return t.environment == only.id end, all)
+  local machines = M.shown_machines(S)
+  return vim.tbl_filter(function(t) return allows(machines, t.environment) end, M.project_threads(S))
+end
+
+-- Lift the limits that hide a thread from the list.
+function M.unhide(S, t)
+  if allows(M.shown_machines(S), t.environment) then return end
+  S.machines = {}
+  -- That can bring back projects chosen on a machine that was not shown.
+  if not allows(M.shown_projects(S), t.project_id) then S.projects = {} end
 end
 
 -- `threads` as the list groups them: active, working and settled. A working thread stays in its group when its
@@ -168,7 +182,7 @@ local function context(S, name, extra)
   local known = thread and details.of(S, thread) or {}
   return vim.tbl_extend("force", {
     thread = thread, threads = threads, sections = M.sections(threads), connection = connection(thread),
-    machines = machines, several = #machines > 1, machine = M.only(S), project = M.project(S),
+    machines = machines, several = #machines > 1, shown_machines = M.shown_machines(S), shown_projects = M.shown_projects(S),
     -- Whether what we know of a thread is current. With one machine it always is, as far as the screen can tell.
     live = function(t) return not (#machines > 1 and t and down[t.environment]) end,
     -- The machine that makes it stale, or nil.

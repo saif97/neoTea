@@ -65,7 +65,7 @@ The thread list shows the threads of every machine, newest first. Each thread na
 
 Working threads fold away above the settled ones. One that finishes, fails or needs you comes back to the list.
 
-Press `<localleader>M` to show one machine or all. Your own picker opens, because neotea uses `vim.ui.select`. The name of the shown machine stands beside `neotea` at the top of the list. The choice stays until you close neotea.
+Press `<localleader>M` to show some machines or all. Your own picker opens, because neotea uses `vim.ui.select`. Each choice adds or removes a machine, and the picker opens again until you press `Esc`. Choosing all machines closes it. The shown machine, or how many there are, stands beside `neotea` at the top of the list. The choice stays until you close neotea.
 
 `<localleader>M` also says which machines are not online, and why: the error, or the command to pair, such as `:NeoteaPair desktop`. When the open thread's machine is not online, the frame of the message box says so.
 
@@ -73,17 +73,19 @@ Threads of a machine that is not online keep their place and show what was last 
 
 A thread you opened before shows at once, and then catches up. For this neotea keeps a copy of it in `stdpath("cache")/neotea/threads/`, in plain text that only your user can read. A copy goes when the thread is deleted while neotea is connected, or 30 days after it was last written. You can delete the folder at any time.
 
-`<localleader>n` asks for a project when there are several. Each is labelled with its machine. When one machine is shown, only its projects are offered. Machines that are not online are left out.
+`<localleader>n` asks for a project when there are several. The first is that of the open thread, or else the one with the latest thread. Each is labelled with its machine. Only projects of the machines shown are offered. Machines that are not online are left out.
 
 The info card shows CPU, memory and disk of the machine the thread runs on.
 
 With one machine, none of this shows. With several, the layout is the same.
 
-## One project
+## Some projects
 
-Press `<localleader>P` to show one project or all. Its name stands beside `neotea` at the top of the list. `<localleader>/` then finds only its threads, and `<localleader>n` starts one in it without asking. The choice stays until you close neotea.
+Press `<localleader>P` to show some projects or all. It works like `<localleader>M`: choose one after the other, and press `Esc` when you are done. The shown project, or how many there are, stands beside `neotea` at the top of the list.
 
-With several machines, a project belongs to one of them. When one machine is shown, only its projects are offered. Showing another machine shows all projects again.
+`<localleader>/` then finds only their threads, and `<localleader>n` offers only them. With one project shown, `<localleader>n` starts there without asking.
+
+A project belongs to one machine. While that machine is not shown, the project does not count. It is still chosen when the machine is shown again.
 
 ## Commands
 
@@ -93,7 +95,7 @@ With several machines, a project belongs to one of them. When one machine is sho
 | `:NeoteaSend` | Put the selected lines in the message box |
 | `:NeoteaAttach [path]` | Attach a file to the message. Without a path, the file of the current buffer |
 | `:NeoteaDiff` | Open the thread's changes in a diff buffer |
-| `:NeoteaFind` | Find a thread in all machines or in the project shown, opening neotea first |
+| `:NeoteaFind` | Find a thread in all machines or in the projects shown, opening neotea first |
 | `:NeoteaPair` | Pair with another machine from `setup()` |
 
 ## Keys
@@ -131,9 +133,9 @@ The name in the last column is what you use to change a key. A name with a dot i
 | `]t`, `[t` | Next or previous thread | `thread.next`, `thread.previous` |
 | `j`, `k` | Move in the thread list | `down`, `up` |
 | `<localleader>n` | New thread | `chat.new` |
-| `<localleader>/` | Find a thread in your own picker: all machines or the project shown, settled ones last | `find` |
-| `<localleader>M` | Show the threads of one machine, or of all | `machine` |
-| `<localleader>P` | Show the threads of one project, or of all | `project` |
+| `<localleader>/` | Find a thread in your own picker: all machines or the projects shown, settled ones last | `find` |
+| `<localleader>M` | Show the threads of some machines, or of all | `machine` |
+| `<localleader>P` | Show the threads of some projects, or of all | `project` |
 | `<localleader>m` | Choose the model | `modelPicker.toggle` |
 | `<localleader>e` | Choose the effort | `composer.effort` |
 | `<localleader>p` | Choose the permission mode | `composer.mode` |
@@ -294,11 +296,11 @@ action  = { "open", thread_id }  -- a name from actions.lua with its arguments, 
 
 | Field | What it is |
 |---|---|
-| `thread`, `threads` | Data in the shapes at the top of [api.lua](lua/neotea/api.lua). `threads` are the ones in the list: all, or those of one machine or project |
+| `thread`, `threads` | Data in the shapes at the top of [api.lua](lua/neotea/api.lua). `threads` are the ones in the list: all, or those of some machines or projects |
 | `sections` | The same threads in three lists: `active`, `working` and `settled` |
 | `show_working`, `show_settled` | Whether each fold is open |
-| `machines`, `machine`, `several` | The API's machines. A `status` other than `online` is `connecting`, `offline` or `unpaired`. The one shown in the list, or nil for all. Whether there are several |
-| `project` | The project shown in the list, or nil for all |
+| `machines`, `shown_machines`, `several` | The API's machines. A `status` other than `online` is `connecting`, `offline` or `unpaired`. The ones the list is limited to, empty for all. Whether there are several |
+| `shown_projects` | The projects the list is limited to, empty for all |
 | `live(thread)` | False for a thread on a machine that is not online, when there are several. What you know of it is old |
 | `down(thread)` | The machine that is not online in that case, or nil |
 | `suggestion` | The message T3 suggests next, or nil. Only while the message box is empty |
