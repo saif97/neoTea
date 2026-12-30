@@ -71,8 +71,9 @@ local function close_view(keep)
   current = nil
   if old and old.cancel then old.cancel() end
   local thread = M.thread(watched)
+  if thread then thread.queue = nil end
   if thread and not keep then
-    thread.queue, thread.context, thread.loaded, thread.has_earlier, thread.entries = nil, nil, false, false, {}
+    thread.context, thread.loaded, thread.has_earlier, thread.entries = nil, false, false, {}
   end
   if old and old.loading then pcall(old.loading, "Thread disconnected") end
 end
@@ -93,10 +94,11 @@ local function subscribe()
   local function failed(message)
     v.failed = true
     local thread = env.store:get(v.id)
+    thread.queue = nil
     if not thread.loaded then
       thread.entries = { { kind = "error", id = "load", title = "Could not load thread", text = message } }
-      emit("thread", v.public)
     end
+    emit("thread", v.public)
   end
   visit(v.public, true)
   local session = env.session
@@ -111,8 +113,9 @@ local function subscribe()
       threadId = v.id, afterSequence = data.snapshotSequence, eventLogId = data.eventLogId,
       acceptBoundedSnapshot = true,
     }, function(e, msg)
+      if current ~= v or v.failed then return end
       if e then return failed(e) end
-      if current == v and view.update(v, msg) then refresh(v) end
+      if view.update(v, msg) then refresh(v) end
     end, true)
   end)
 end

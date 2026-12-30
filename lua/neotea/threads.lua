@@ -148,7 +148,8 @@ function Store:add(r, old)
     status = thread_status(r, self.visited[id]), settled = r.settledOverride == "settled",
     activity_at = activity(r), model = models.name(selection.model), effort = clean(effort),
     mode = models.mode_name(r.runtimeMode), context = old.context, changes = old.changes,
-    queue = old.queue, active_run = r.activeRunId, loaded = old.loaded or false, has_earlier = old.has_earlier or false, entries = old.entries or {},
+    queue = old.queue, active_run = old.active_run, active_status = old.active_status, queue_held = old.queue_held,
+    loaded = old.loaded or false, has_earlier = old.has_earlier or false, entries = old.entries or {},
   }
   rows[id], threads[id] = r, thread
 end
