@@ -26,18 +26,31 @@ local function card(ctx, t)
   local function edge(char)
     return { { " " }, { (bg and char or " "):rep(ctx.width - 2), bg and "Neotea" .. bg .. "Edge" }, key = t.id, act = act }
   end
-  local bright = (ctx.thread and ctx.thread.id == t.id) or states[t.status]
-  local info = {}
-  if t.pr then info[1] = { "⌥ " .. t.pr .. "  ", "NeoteaGreen" } end
-  info[#info + 1] = format.provider_mark(t.provider)
+  -- A machine that is not online may have moved on. Its threads stay, dimmed and without a state.
+  local live = ctx.live(t)
+  local muted = live and "NeoteaMuted" or "NeoteaDim"
+  local bright = live and ((ctx.thread and ctx.thread.id == t.id) or states[t.status])
+  local badge, provider, info = format.badge(t.project), format.provider_mark(t.provider), {}
+  if not live then badge[2], provider[2] = "NeoteaDim", "NeoteaDim" end
+  if t.pr then info[1] = { "⌥ " .. t.pr .. "  ", live and "NeoteaGreen" or "NeoteaDim" } end
+  info[#info + 1] = provider
   return {
     edge("▄"),
-    line(ctx, t.id, act, { format.badge(t.project), { " " .. draw.line(t.project), "NeoteaMuted" } },
-      { states[t.status] or { format.age(t.activity_at), "NeoteaMuted" } }),
-    line(ctx, t.id, act, { { draw.line(t.title), bright and "NeoteaBright" or "NeoteaMuted" } }),
-    line(ctx, t.id, act, t.host and { { "▤ " .. draw.line(t.host), "NeoteaMuted" } } or {}, info),
+    line(ctx, t.id, act, { badge, { " " .. draw.line(t.project), muted } },
+      { live and states[t.status] or { format.age(t.activity_at), muted } }),
+    line(ctx, t.id, act, { { draw.line(t.title), bright and "NeoteaBright" or muted } }),
+    line(ctx, t.id, act, t.host and { { "▤ " .. draw.line(t.host), muted } } or {}, info),
     edge("▀"),
   }
+end
+
+-- A machine that is not online: its name and state, and what to do about it.
+local function problem(ctx, m)
+  local rows = { { { " " }, unpack(draw.spread(ctx.width - 1, { { " ▤  " .. draw.line(m.name), "NeoteaMuted" } },
+    { { format.machine_states[m.status] .. "  ", m.status == "connecting" and "NeoteaDim" or "NeoteaAmber" } })) } }
+  local why = m.status == "unpaired" and ":NeoteaPair " .. m.name or m.status == "offline" and m.message
+  if why then rows[2] = { { "     " .. draw.clip(draw.line(why), ctx.width - 6), "NeoteaDim" } } end
+  return rows
 end
 
 function M.render(ctx)
@@ -45,11 +58,18 @@ function M.render(ctx)
   local rows = {
     {},
     draw.spread(ctx.width, { { "  neo", "NeoteaBold" }, { "tea", "NeoteaMuted" } }, {
-      connection ~= "online" and { connection .. "  ", connection == "offline" and "NeoteaAmber" or "NeoteaDim" } or { "" },
+      not ctx.several and connection ~= "online" and { connection .. "  ", connection == "connecting" and "NeoteaDim" or "NeoteaAmber" } or { "" },
     }),
     {},
-    line(ctx, "new", { "chat.new" }, { { "+  New thread", "NeoteaMuted" } }, { { ctx.key("chat.new"), "NeoteaDim" } }),
   }
+  if ctx.several then
+    local shown = ctx.machine and draw.line(ctx.machine.name) or "All machines"
+    rows[#rows + 1] = line(ctx, "machine", { "machine" }, { { "▤  " .. shown, "NeoteaMuted" } }, { { ctx.key("machine"), "NeoteaDim" } })
+  end
+  rows[#rows + 1] = line(ctx, "new", { "chat.new" }, { { "+  New thread", "NeoteaMuted" } }, { { ctx.key("chat.new"), "NeoteaDim" } })
+  for _, m in ipairs(ctx.several and ctx.machines or {}) do
+    if m.status ~= "online" then vim.list_extend(rows, problem(ctx, m)) end
+  end
   local settled = {}
   for _, t in ipairs(ctx.threads) do
     if t.settled then settled[#settled + 1] = t else vim.list_extend(rows, card(ctx, t)) end
@@ -62,7 +82,8 @@ function M.render(ctx)
       { { #settled .. (ctx.show_settled and "  ⌄" or "  ›"), "NeoteaMuted" } })
     for _, t in ipairs(ctx.show_settled and settled or {}) do
       rows[#rows + 1] = line(ctx, t.id, { "open", t.id },
-        { format.badge(t.project), { " " .. draw.line(t.title), "NeoteaMuted" } }, { { format.age(t.activity_at), "NeoteaDim" } })
+        { format.badge(t.project), { " " .. draw.line(t.title), "NeoteaMuted" } },
+        { ctx.several and t.host and { draw.line(t.host) .. "  ", "NeoteaDim" } or { "" }, { format.age(t.activity_at), "NeoteaDim" } })
     end
   end
   rows[#rows + 1] = {}

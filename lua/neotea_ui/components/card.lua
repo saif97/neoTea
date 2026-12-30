@@ -33,7 +33,13 @@ function M.render(ctx)
   end
 
   group(function()
-    if t.host then line({ { "▤  ", "NeoteaMuted" }, { draw.line(t.host), "NeoteaText" } }) end
+    if t.host then
+      local state
+      for _, m in ipairs(ctx.several and ctx.machines or {}) do
+        if m.id == t.environment and m.status ~= "online" then state = format.machine_states[m.status] end
+      end
+      line({ { "▤  ", "NeoteaMuted" }, { draw.line(t.host), "NeoteaText" } }, state and { { state, "NeoteaAmber" } })
+    end
     local checkout = format.checkout(t)
     if checkout then line({ { "▢  ", "NeoteaMuted" }, { checkout, "NeoteaText" } }) end
   end)
@@ -50,7 +56,9 @@ function M.render(ctx)
       bar("Context", c.used / c.max, format.tokens(c.used) .. " / " .. format.tokens(c.max))
     end
   end)
+  -- These are numbers of this computer, so they say nothing about a thread on another machine.
   group(function()
+    if ctx.connection and ctx.connection.url then return end
     if stats.cpu then bar("CPU", stats.cpu, ("%d%%"):format(stats.cpu * 100 + 0.5)) end
     amount("Memory", stats.memory)
     amount("Disk", stats.disk)

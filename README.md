@@ -10,7 +10,7 @@ It is plain Lua with no plugin dependencies. It opens in its own tab and leaves 
 
 ## Install
 
-You need Neovim 0.12, a true-colour terminal, and T3 Code running on the same machine.
+You need Neovim 0.12, a true-colour terminal, and T3 Code on this machine or on another one in your Tailscale network.
 
 With [lazy.nvim](https://github.com/folke/lazy.nvim):
 
@@ -34,6 +34,45 @@ require("lualine").setup({ options = { disabled_filetypes = { winbar = { "neotea
 
 Run `:checkhealth neotea` if something is wrong.
 
+## Several machines
+
+List them in `setup()`. One without a `url` is this machine. Without a list, neotea uses this machine only.
+
+```lua
+require("neotea").setup({
+  environments = {
+    { name = "laptop" },
+    { name = "desktop", url = "http://desktop.your-tailnet.ts.net:3773" },
+  },
+})
+```
+
+Then pair with each other machine:
+
+1. T3 must listen on its Tailscale address there: `t3 serve --host $(tailscale ip -4)`. For the background service, put that address in `service.env` as `T3CODE_HOST`, or run `t3 up --lan`, which opens your local network too.
+2. Run `t3 pair --label neotea` there. The link works once, for five minutes.
+3. Run `:NeoteaPair desktop` here and paste the link.
+
+A pairing lasts 30 days. `:checkhealth neotea` says when to pair again.
+
+neotea has no TLS. It only connects to this machine and to Tailscale addresses, where Tailscale encrypts the traffic.
+
+### Using them
+
+The thread list shows the threads of every machine, newest first. Each thread names its machine.
+
+Press `gm` to show one machine or all. Your own picker opens, because neotea uses `vim.ui.select`. The top of the list says which machine is shown. The choice stays until you close neotea.
+
+A machine that is not online is listed under the New thread row, with its state: connecting, offline or not paired. The title bar says so too, so you see it with the list hidden. A machine that is not paired shows the command to pair it, such as `:NeoteaPair desktop`.
+
+Threads of a machine that is not online are dimmed and show no state, since what you see may be old. Sending, approving or stopping there says the machine is offline. Your draft stays.
+
+`gn` asks for a project when there are several. Each is labelled with its machine. When one machine is shown, only its projects are offered. Machines that are not online are left out.
+
+The info card shows CPU, memory and disk of this computer. It leaves them out for a thread on another machine.
+
+With one machine, none of this shows.
+
 ## Commands
 
 | Command | What it does |
@@ -41,6 +80,7 @@ Run `:checkhealth neotea` if something is wrong.
 | `:Neotea` | Open neotea, or go to its tab |
 | `:NeoteaSend` | Put the selected lines in the message box |
 | `:NeoteaDiff` | Open the thread's changes in a diff buffer |
+| `:NeoteaPair` | Pair with another machine from `setup()` |
 
 ## Keys
 
@@ -61,6 +101,7 @@ The name in the last column is what you use to change a key. A name with a dot i
 | `]`, `[` | Next or previous thread | `thread.next`, `thread.previous` |
 | `j`, `k` | Move in the thread list | `down`, `up` |
 | `gn` | New thread | `chat.new` |
+| `gm` | Show the threads of one machine, or of all | `machine` |
 | `x` | Settle the thread, or bring it back | `thread.settle` |
 | `gh` | Show or hide settled threads | `settled` |
 | `gp` | Load earlier messages | `earlier` |
@@ -156,7 +197,10 @@ action  = { "open", thread_id }  -- a name from actions.lua with its arguments, 
 
 | Field | What it is |
 |---|---|
-| `thread`, `threads`, `connection` | Data from the API in [SPEC.md](SPEC.md) |
+| `thread`, `threads` | Data from the API in [SPEC.md](SPEC.md). `threads` are the ones in the list: all, or one machine's |
+| `machines`, `machine`, `several` | The API's machines. A `status` other than `online` is `connecting`, `offline` or `unpaired`. The one shown in the list, or nil for all. Whether there are several |
+| `live(thread)` | False for a thread on a machine that is not online, when there are several. What you know of it is old |
+| `connection` | The open thread's environment, or the best connected one |
 | `width`, `height`, `focused` | The component's window. For `help`, `height` is the most that fits |
 | `pad`, `text_width` | Left margin and width of the text column |
 | `stats` | `cpu` (0 to 1), and `memory` and `disk` as `{ used, total }` in bytes |

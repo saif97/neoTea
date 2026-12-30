@@ -1,11 +1,12 @@
-local config, ws = require("neotea.config"), require("neotea.ws")
+local http, ws, entries = require("neotea.http"), require("neotea.ws"), require("neotea.entries")
 local uv = vim.uv
 local M = {}
-local current, retry, delay = nil, nil, 500
 local token_dir = vim.fn.stdpath("state") .. "/neotea"
 local ws_path = "/ws?orchestrationProtocol=2"
+local scopes = { "orchestration:read", "orchestration:operate" }
 local issue = { "t3", "auth", "session", "issue", "--token-only", "--label", "neotea", "--ttl", "30d",
-  "--scope", "orchestration:read", "--scope", "orchestration:operate" }
+  "--scope", scopes[1], "--scope", scopes[2] }
+local invalid = "Invalid T3 response (expected protocol 2)"
 
 -- JavaScript may serialize an incomplete UTF-16 pair while a reply is streaming.
 local lpeg = vim.lpeg
@@ -22,87 +23,133 @@ local function decode(body)
   return value
 end
 
-local function close(session, reason)
-  current = nil
-  if session.job and not session.job:is_closing() then session.job:kill(15) end
-  if session.dns then uv.cancel(session.dns) end
-  session.timer:close()
-  for sock in pairs(session.sockets) do sock:close() end
-  for _, request in pairs(session.pending) do
-    if not request.stream then pcall(request.cb, reason) end
+---------------------------------------------------------------- tokens
+-- One file per environment: { environment = T3's id of the server it is for, token, expires_at }.
+local function token_file(env) return token_dir .. "/" .. env.file .. ".json" end
+local function read(path) return table.concat(vim.fn.readfile(path), "\n") end
+
+-- Epoch seconds that os.date can show, or nil.
+local function time(value)
+  return type(value) == "number" and value > 0 and value < 1e11 and value or nil
+end
+
+-- Until December 2026 the files held a bare token and were named by a hash. Those tokens work for 30 days.
+local function delete_old_tokens()
+  for name in vim.fs.dir(token_dir) do
+    if #name == 64 and name:find("^%x+$") then uv.fs_unlink(token_dir .. "/" .. name) end
   end
 end
 
-function M.shutdown()
-  if retry then retry:close(); retry = nil end
-  if current then close(current, "T3 disconnected") end
+local function load(env)
+  local ok, saved = pcall(function() return decode(read(token_file(env))) end)
+  if ok and type(saved.environment) == "string" and type(saved.token) == "string" and saved.token:match("^[%w%p]+$") then
+    return saved
+  end
 end
 
-local function connect(status, ready)
-  local s = { sockets = {}, pending = {}, timer = uv.new_timer() }
-  current = s
-  status("connecting")
-  local function fail(message, permanent)
-    if current ~= s then return end
-    if not permanent then
-      retry = vim.defer_fn(function()
-        retry = nil
-        connect(status, ready)
-      end, delay)
-      delay = math.min(30000, delay * 2)
+local function save(env, saved)
+  local text = vim.json.encode(saved)
+  vim.fn.mkdir(token_dir, "p", 448)
+  local fd, tmp = uv.fs_mkstemp(token_file(env) .. ".XXXXXX") -- mode 0600
+  if not fd then return false end
+  local n = uv.fs_write(fd, text, 0)
+  uv.fs_close(fd)
+  if n == #text and uv.fs_rename(tmp, token_file(env)) then return true end
+  uv.fs_unlink(tmp)
+  return false
+end
+
+-- The address and T3's id of the server on this machine, from its own files.
+local function this_machine()
+  local dir = vim.fn.expand("~/.t3/userdata/")
+  local ok, url, id = pcall(function()
+    return decode(read(dir .. "server-runtime.json")).origin, vim.trim(read(dir .. "environment-id"))
+  end)
+  if ok and type(url) == "string" and id ~= "" then return url, id end
+end
+
+---------------------------------------------------------------- one connection
+-- Find a server and ask who it is, without sending it anything secret. `cb(err, peer, id)`.
+local function reach(url, scope, cb)
+  http.resolve(url, scope, function(err, peers)
+    if err then return cb(err) end
+    local function try(i)
+      http.request(peers[i], "/.well-known/t3/environment", { scope = scope }, function(failed, status, body)
+        local ok, server = pcall(decode, body or "")
+        local t3 = status == 200 and ok and type(server.environmentId) == "string"
+        if not t3 and peers[i + 1] then return try(i + 1) end
+        if failed or status ~= 200 then return cb(failed or "T3 HTTP error " .. status) end
+        if not t3 then return cb("This is not a T3 server") end
+        if server.orchestrationProtocolVersion ~= 2 then return cb("Its T3 version does not fit this neotea (expected protocol 2)") end
+        cb(nil, peers[i], server.environmentId)
+      end)
     end
-    close(s, message)
-    status("offline", message)
+    try(1)
+  end)
+end
+
+-- `lost(message, permanent, lasted, unpaired)` runs once, when the connection fails. `unpaired` means that only a new
+-- pairing helps.
+local function open(env, ready, online, lost)
+  local s, alive, scope, pending, serial = {}, true, {}, {}, 0
+  local timer, job, socket, token, fresh, online_at = uv.new_timer(), nil, nil, nil, false, nil
+  local last = uv.now()
+
+  function s.close(reason)
+    if not alive then return end
+    alive = false
+    http.close(scope)
+    timer:close()
+    if job and not job:is_closing() then job:kill(15) end
+    for _, request in pairs(pending) do
+      if not request.stream then pcall(request.cb, reason) end
+    end
   end
 
+  local function fail(message, permanent, unpaired)
+    if not alive then return end
+    s.close(message)
+    lost(message, permanent, online_at and uv.now() - online_at >= 15000, unpaired)
+  end
   s.fail = fail
 
-  -- All callbacks are serialized on Neovim's loop. Ignore jobs from an old connection.
+  -- An error while handling one server's data ends its connection, and only that.
   local function guard(fn)
-    return vim.schedule_wrap(function(...)
-      if current == s and not pcall(fn, ...) then fail("Invalid T3 response (expected protocol 2)") end
-    end)
+    return function(...)
+      if alive and not pcall(fn, ...) then fail(invalid) end
+    end
   end
 
-  local origin = config.origin() or ""
-  local authority = origin:match("^http://([%w%.%-%[%]:_]+)$")
-  if not authority then return fail("Start T3 or configure an http:// origin") end
-  local host, port = authority:match("^(.-):(%d+)$")
-  host = (host or authority):gsub("^%[(.*)%]$", "%1")
-  port = tonumber(port) or 80
-  local a, b, c = host:match("^127%.(%d+)%.(%d+)%.(%d+)$")
-  local loopback = host == "localhost" or host == "::1" or
-    (a and tonumber(a) <= 255 and tonumber(b) <= 255 and tonumber(c) <= 255)
-  if not loopback and not config.token_cmd then
-    return fail("Configure token_cmd for a non-loopback T3 URL", true)
+  local function rejected()
+    local saved = load(env)
+    if saved and saved.token ~= token then return fail("T3 rejected an old token, using the new one") end
+    uv.fs_unlink(token_file(env))
+    if env.url then
+      env.expires_at = nil
+      return fail("The pairing has expired or was revoked. Run t3 pair on that machine, then :NeoteaPair here", true, true)
+    end
+    if fresh then return fail("T3 rejected a newly issued token", true) end
+    fail("T3 authentication expired, reissuing token")
   end
-  s.host = loopback and uv.os_gethostname() or host
-  if host == "localhost" then host = "127.0.0.1" end
-  local cmd = config.token_cmd or issue
-  if type(cmd) == "string" then cmd = { vim.o.shell, vim.o.shellcmdflag, cmd } end
-  local file = token_dir .. "/" .. vim.fn.sha256(origin .. vim.json.encode(cmd))
-  local token, address, socket, last = nil, nil, nil, uv.now()
-  local serial, fresh, online_at = 0, false, nil
-  local function send(message)
-    socket:write(ws.frame(vim.json.encode(message)))
-  end
+
+  local function send(message) socket:write(ws.frame(vim.json.encode(message))) end
 
   function s.rpc(method, payload, cb, stream)
-    if current ~= s then pcall(cb, "T3 disconnected"); return end
+    if not alive then pcall(cb, "T3 disconnected"); return end
     serial = serial + 1
     local id = tostring(serial)
-    s.pending[id] = { cb = cb, stream = stream }
+    pending[id] = { cb = cb, stream = stream }
     send({ _tag = "Request", id = id, tag = method, payload = payload, headers = {} })
     return function()
-      if s == current and s.pending[id] then
-        s.pending[id] = nil
+      if alive and pending[id] then
+        pending[id] = nil
         send({ _tag = "Interrupt", requestId = id, interruptors = {} })
       end
     end
   end
 
   local function receive(op, body)
-    if current ~= s then return end
+    if not alive then return end
     last = uv.now()
     if op == 8 then return fail("T3 closed the connection") end
     if op == 9 then return socket:write(ws.frame(body, 10)) end
@@ -110,142 +157,183 @@ local function connect(status, ready)
     local msg = decode(body)
     if msg._tag == "Pong" then return end
     assert(msg._tag == "Chunk" or msg._tag == "Exit")
-    local req = s.pending[msg.requestId]
+    local req = pending[msg.requestId]
     if not req then return end
     if msg._tag == "Chunk" then
       send({ _tag = "Ack", requestId = msg.requestId })
       for _, item in ipairs(msg.values) do pcall(req.cb, nil, item) end
     else
-      s.pending[msg.requestId] = nil
-      if not req.stream and msg.exit._tag == "Success" then return pcall(req.cb, nil, msg.exit.value) end
-      local cause = (msg.exit.cause or {})[1] or {}
-      local message = (cause.error or {}).message or (req.stream and "T3 stream ended" or "T3 rejected the request")
-      if message:find(token, 1, true) then message = "T3 rejected the request" end
-      pcall(req.cb, (message:gsub("%c", " ")):sub(1, 300))
+      -- The reply is the server's, so it may be anything. Whatever it is, the caller gets an answer.
+      local exit = type(msg.exit) == "table" and msg.exit or {}
+      local success = not req.stream and exit._tag == "Success"
+      local default = req.stream and "T3 stream ended" or "T3 rejected the request"
+      local ok, message = pcall(function()
+        local text = ((((exit.cause or {})[1] or {}).error or {}).message)
+        if type(text) ~= "string" then return default end
+        if text:find(token, 1, true) then return "T3 rejected the request" end
+        return (entries.clean(text):gsub("%s+", " ")):sub(1, 300)
+      end)
+      pending[msg.requestId] = nil
+      if success then return pcall(req.cb, nil, exit.value) end
+      pcall(req.cb, ok and message or default)
     end
   end
 
-  local function request(path, cb)
-    local upgrade = path == ws_path
-    local key = upgrade and vim.base64.encode(uv.random(16))
-    local sock = uv.new_tcp()
-    local function finish(err, data)
-      if not s.sockets[sock] then return end
-      if upgrade then return fail(err) end
-      s.sockets[sock] = nil
-      sock:close()
-      cb(err, data)
-    end
-    s.sockets[sock] = { started = uv.now(), finish = finish }
-    local headers = "GET " .. path .. " HTTP/1.1\r\nHost: " .. authority ..
-      "\r\nx-t3-orchestration-protocol: 2\r\nAuthorization: Bearer " .. token .. "\r\n"
-    if upgrade then
-      headers = headers .. "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " .. key .. "\r\n"
-    else
-      headers = headers .. "Connection: close\r\n"
-    end
-    local chunks, buffer, reader = {}, "", nil
-    sock:connect(address, port, guard(function(err)
-      if not s.sockets[sock] then return end
-      if err then return finish("Cannot connect to T3") end
-      sock:write(headers .. "\r\n")
-      sock:read_start(guard(function(read_err, data)
-        if not s.sockets[sock] then return end
-        if read_err then return finish("T3 socket read failed") end
-        if not data then
-          if upgrade or buffer then return finish("T3 disconnected") end
-          local ok, result = pcall(decode, table.concat(chunks))
-          if not ok then return finish("Invalid T3 response (expected protocol 2)") end
-          return finish(nil, result)
-        end
-        if buffer then
-          buffer = buffer .. data
-          local pos = buffer:find("\r\n\r\n", 1, true)
-          if not pos then return end
-          local head = buffer:sub(1, pos + 1)
-          data, buffer = buffer:sub(pos + 4), nil
-          local code = head:match("^HTTP/%d%.%d (%d+)")
-          if code == "401" then
-            uv.fs_unlink(file)
-            if fresh then return fail("T3 rejected a newly issued token. Check token_cmd and reconnect.", true) end
-            return fail("T3 authentication expired, reissuing token")
-          end
-          if code == "426" then return fail("T3 protocol mismatch (expected version 2)") end
-          if code ~= (upgrade and "101" or "200") then return finish("T3 HTTP error " .. (code or "unknown")) end
-          if upgrade then
-            local accept = head:lower():find("\r\nsec%-websocket%-accept:")
-            assert(accept and head:sub(accept):match(": *([^\r]+)") == ws.accept(key))
-            reader, socket = ws.reader(receive), sock
-            cb()
-          end
-        end
-        if reader then reader(data) else chunks[#chunks + 1] = data end
+  -- The server has shown that it is the one this token is for.
+  local function enter(peer, id)
+    function s.get(path, cb)
+      http.request(peer, "/api/orchestration/" .. path, { scope = scope, token = token }, guard(function(err, status, body)
+        if status == 401 then return rejected() end
+        if err or status ~= 200 then return cb(err or "T3 HTTP error " .. status) end
+        local ok, data = pcall(decode, body)
+        if not ok then return cb(invalid) end
+        cb(nil, data)
       end))
-    end))
-  end
-
-  function s.get(path, cb) request("/api/orchestration/" .. path, cb) end
-
-  local function authenticate(value)
-    token = value
-    s.dns = uv.getaddrinfo(host, nil, { socktype = "stream" }, guard(function(err, addresses)
-      s.dns = nil
-      if err or not addresses[1] then return fail("Cannot resolve T3 host") end
-      address = addresses[1].addr
-      request(ws_path, function()
-        s.get("shell", function(err, snapshot)
-          if err then return fail(err) end
-          ready(s, snapshot)
-          fresh, online_at = false, uv.now()
-          status("online")
-        end)
+    end
+    local reader = ws.reader(receive)
+    http.request(peer, ws_path, { scope = scope, token = token, receive = guard(function(data)
+      if not data then return fail("T3 disconnected") end
+      reader(data)
+    end) }, guard(function(err, status, sock)
+      if status == 401 then return rejected() end
+      if err or status ~= 101 then return fail(err or "T3 HTTP error " .. status) end
+      socket = sock
+      s.get("shell", function(e, snapshot)
+        if e then return fail(e) end
+        s.server = id
+        ready(s, snapshot)
+        if not alive then return end
+        fresh, online_at = false, uv.now()
+        online()
       end)
     end))
   end
-  local tick = uv.now()
-  s.timer:start(5000, 5000, guard(function()
-    local now = uv.now()
-    if online_at and now - online_at >= 15000 then delay = 500 end
-    -- A suspended editor could not send pings. Give the server another tick to reply.
-    if now - tick > 10000 then last = now end
-    tick = now
-    if now - last > 15000 then return fail("T3 connection timed out") end
-    for sock, request in pairs(s.sockets) do
-      if sock ~= socket and now - request.started > 30000 then
-        request.finish("T3 request timed out")
-        if current ~= s then return end
-      end
-    end
-    if socket then send({ _tag = "Ping" }) end
-  end))
-  if vim.fn.filereadable(file) == 1 then
-    local cached = vim.fn.readfile(file, "", 1)[1]
-    if cached and cached:match("^%S+$") then return authenticate(cached) end
+
+  -- Only for this machine, where the t3 command can issue a token.
+  local function new_token(id, cb)
+    local ok, started = pcall(vim.system, issue, { timeout = 10000 }, vim.schedule_wrap(guard(function(result)
+      job = nil
+      local value = vim.trim(result.stdout or "")
+      if result.code ~= 0 or not value:match("^[%w%p]+$") then return fail("Failed to issue T3 token") end
+      if not save(env, { environment = id, token = value }) then return fail("Cannot store T3 token") end
+      fresh = true
+      cb(value)
+    end)))
+    if not ok then return fail("Cannot run t3 to issue a token") end
+    job = started
   end
-  local ok, job = pcall(vim.system, cmd, { timeout = 10000 }, guard(function(result)
-    s.job = nil
-    local value = vim.trim(result.stdout or "")
-    if result.code ~= 0 or not value:match("^%S+$") then return fail("Failed to issue T3 token") end
-    vim.fn.mkdir(token_dir, "p", 448)
-    local fd, tmp = uv.fs_mkstemp(file .. ".XXXXXX")
-    if not fd then return fail("Cannot store T3 token") end
-    local n = uv.fs_write(fd, value, 0)
-    uv.fs_close(fd)
-    if n ~= #value or not uv.fs_rename(tmp, file) then
-      uv.fs_unlink(tmp)
-      return fail("Cannot store T3 token")
+
+  function s.run()
+    local tick = uv.now()
+    timer:start(5000, 5000, vim.schedule_wrap(guard(function()
+      local now = uv.now()
+      -- A suspended editor could not send pings. Give the server another tick to reply.
+      if now - tick > 10000 then last = now end
+      tick = now
+      if now - last > 15000 then return fail("T3 connection timed out") end
+      if socket then send({ _tag = "Ping" }) end
+    end)))
+
+    local saved, url, id = load(env), env.url, nil
+    if url then
+      if not saved then return fail("Not paired. Run t3 pair on that machine, then :NeoteaPair here", true, true) end
+      id, env.expires_at = saved.environment, time(saved.expires_at)
+    else
+      url, id = this_machine()
+      if not url then return fail("Start T3 on this machine") end
+      -- A token from before T3 was set up anew.
+      if saved and saved.environment ~= id then saved = nil end
     end
-    fresh = true
-    authenticate(value)
-  end))
-  if not ok then return fail("Cannot run T3 token command") end
-  s.job = job
+    reach(url, scope, guard(function(err, peer, found)
+      if err then return fail(err) end
+      if found ~= id then
+        return fail("A different T3 server answers here than before, so neotea did not sign in. "
+          .. (env.url and "If you expected that, pair again with :NeoteaPair" or "Restart T3 on this machine"), true, env.url ~= nil)
+      end
+      local function go(value)
+        token = value
+        enter(peer, id)
+      end
+      if saved then go(saved.token) else new_token(id, go) end
+    end))
+  end
+  return s
 end
 
-function M.start(status, ready)
-  if current or retry then return end
-  delay = 500
-  connect(status, ready)
+---------------------------------------------------------------- the module
+-- Keeps one environment connected. `status(name, message)`, `ready(session, snapshot)`.
+function M.new(env, status, ready)
+  delete_old_tokens()
+  local session, retry, delay
+  local function connect()
+    retry = nil
+    status("connecting")
+    session = open(env, ready, function() status("online") end, function(message, permanent, lasted, unpaired)
+      session = nil
+      if lasted then delay = 500 end
+      if not permanent then
+        retry = vim.defer_fn(connect, delay)
+        delay = math.min(30000, delay * 2)
+      end
+      status(unpaired and "unpaired" or "offline", message)
+    end)
+    session.run()
+  end
+  return {
+    start = function()
+      if session or retry then return end
+      delay = 500
+      connect()
+    end,
+    stop = function()
+      if retry then retry:close() end
+      local old = session
+      session, retry = nil, nil
+      if old then old.close("T3 disconnected") end
+    end,
+  }
+end
+
+-- Whether a pairing is saved for this machine, as one made in another Neovim would be.
+function M.paired(env) return load(env) ~= nil end
+
+-- Trade a one-time link from `t3 pair` for a token of our own. `cb(err)`.
+function M.pair(env, link, cb)
+  if not env.url then return cb("This machine needs no pairing") end
+  local code = vim.uri_decode(link):match("[#?&]token=(%w+)")
+  if not code then return cb("That is not a link from t3 pair") end
+  local scope = {}
+  local function step(fn)
+    return function(err, ...)
+      if err then return cb(err) end
+      local ok, problem = pcall(fn, ...)
+      if not ok or problem then
+        http.close(scope)
+        cb(ok and problem or invalid)
+      end
+    end
+  end
+  reach(env.url, scope, step(function(peer, id)
+    local body = {}
+    for name, value in pairs({
+      grant_type = "urn:ietf:params:oauth:grant-type:token-exchange", subject_token = code,
+      subject_token_type = "urn:t3:params:oauth:token-type:environment-bootstrap",
+      requested_token_type = "urn:ietf:params:oauth:token-type:access_token",
+      scope = table.concat(scopes, "%20"), client_label = "neotea",
+    }) do body[#body + 1] = name .. "=" .. value end
+    http.request(peer, "/oauth/token", { scope = scope, body = table.concat(body, "&") }, step(function(status, reply)
+      if status == 401 then return "T3 refused the link. It was used, has expired, or is from another machine" end
+      if status ~= 200 then return "T3 did not accept the link (HTTP " .. status .. ")" end
+      local got = decode(reply)
+      assert(got.token_type == "Bearer" and got.access_token:match("^[%w%p]+$"))
+      for _, name in ipairs(scopes) do
+        if not vim.list_contains(vim.split(got.scope, " "), name) then return "The link must allow " .. table.concat(scopes, " and ") end
+      end
+      local saved = { environment = id, token = got.access_token, expires_at = os.time() + got.expires_in }
+      if not save(env, saved) then return "Cannot store T3 token" end
+      vim.schedule(cb)
+    end))
+  end))
 end
 
 return M

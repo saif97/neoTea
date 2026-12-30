@@ -16,8 +16,9 @@ function session.get(path, cb)
   } })
 end
 package.loaded["neotea.connection"] = {
-  start = function(_, ready) ready(session, shell) end, shutdown = function() end,
+  new = function(_, _, ready) return { start = function() ready(session, shell) end, stop = function() end } end,
 }
+require("neotea").setup({ environments = { { name = "here" } } })
 local api = require("neotea.api")
 local function model(slug, instance) return { instanceId = instance or "codex", model = slug } end
 local function create(project, settings, root, existing)
@@ -30,7 +31,7 @@ local function create(project, settings, root, existing)
     id = "thread", title = "Thread", status = "completed", projectId = project.id, modelSelection = model("gpt-5.5"),
   } } or {} }
   api.start()
-  api.create({ project_id = project.id, text = "Start" }, function(err) assert(not err, err) end)
+  api.create({ project_id = "here/" .. project.id, text = "Start" }, function(err) assert(not err, err) end)
   return { launch.workspaceStrategy.type, launch.modelSelection.model }
 end
 
@@ -81,10 +82,10 @@ for _, case in ipairs({
 end
 
 -- packages/client-runtime/src/state/threadCommands.test.ts / history loading
-api.watch("thread")
+api.watch("here/thread")
 local loaded = false
-api.load_earlier("thread", function(err) assert(not err); loaded = true end)
-api.send("thread", "Send while history loads", function(err) assert(not err) end)
+api.load_earlier("here/thread", function(err) assert(not err); loaded = true end)
+api.send("here/thread", "Send while history loads", function(err) assert(not err) end)
 local during = { loaded, sent }
 history(nil, { items = {} })
 check("sends a message on the thread while earlier history is loading", { during, loaded }, { { false, "Send while history loads" }, true })

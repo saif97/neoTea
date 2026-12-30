@@ -27,11 +27,12 @@ Each module has one job and requires only modules above it in its table.
 |---|---|
 | `config` | Options and their defaults, the only copy |
 | `ws` | WebSocket frames |
+| `http` | The only place that opens a socket: address check, HTTP requests, WebSocket upgrade |
 | `entries` | T3 items to entries and steps |
-| `connection` | Token, sockets, requests, streams, reconnecting |
-| `threads` | T3 thread rows to the thread list and its statuses. No I/O |
+| `connection` | One environment's connection: token, identity check, pairing, requests, streams, reconnecting |
+| `threads` | T3 thread rows to one store per environment, and the merged list. No I/O |
 | `view` | One thread's snapshot, events and history pages to its content. No I/O |
-| `api` | The contract below: events, subscriptions, commands |
+| `api` | The contract below: routes every call to its environment by id |
 
 | `lua/neotea_ui/` | Job |
 |---|---|
@@ -50,12 +51,14 @@ Each module has one job and requires only modules above it in its table.
 
 ## Setup
 
-Works with no `setup()` call. All fields are optional.
+Works with no `setup()` call. All fields are optional. If `setup()` runs again with another list while neotea is open, it connects to the new list and keeps the open thread if its machine is still there.
 
 ```lua
 require("neotea").setup({
-  url = nil,            -- default: origin in ~/.t3/userdata/server-runtime.json
-  token_cmd = nil,      -- default: `t3 auth session issue ...` (see Connection)
+  environments = {      -- default: this machine only, under its host name
+    { name = "laptop" },                                     -- no url: the T3 on this machine
+    { name = "desktop", url = "http://desktop.example.ts.net:3773" },  -- pair once with :NeoteaPair desktop
+  },
   ui = {
     highlights = {},    -- name -> nvim_set_hl spec, merged over the defaults
     keys = {},          -- ["thread.settle"] = lhs, a list of them, or false to unmap
@@ -66,7 +69,7 @@ require("neotea").setup({
 })
 ```
 
-Commands: `:Neotea` (open or focus), `:NeoteaSend` (takes a range: attach the selection to the message box), `:NeoteaDiff` (the open thread's patch in a normal buffer with `filetype=diff`), `:checkhealth neotea`.
+Commands: `:Neotea` (open or focus), `:NeoteaSend` (takes a range: attach the selection to the message box), `:NeoteaDiff` (the open thread's patch in a normal buffer with `filetype=diff`), `:NeoteaPair [name]` (pair with another machine; asks for the link in a hidden prompt), `:checkhealth neotea`.
 
 ## API: the contract between the directories
 
@@ -75,13 +78,16 @@ Commands: `:Neotea` (open or focus), `:NeoteaSend` (takes a range: attach the se
 ```lua
 api.start()                      -- connect; safe to call twice
 api.shutdown()                   -- close sockets, timers and jobs
-api.connection()                 -- { status = "connecting"|"online"|"offline", message = string? }
-api.threads()                    -- Thread[] newest activity first; no subagent, archived or deleted threads
-api.projects()                   -- { id, title, root }[]
+api.started()                    -- whether start() ran and shutdown() has not
+api.environments()               -- Environment[] in the order of setup()
+api.pair(environment_id, link, cb)  -- trade a link from `t3 pair` for a token, then connect
+api.refresh()                    -- try unpaired machines again if a token was saved since, say by another Neovim; no timers
+api.threads()                    -- Thread[] of all environments, newest activity first; no subagent, archived or deleted threads
+api.projects()                   -- { id, title, root, environment, host }[] of all environments, by title
 api.thread(id)                   -- Thread or nil
 api.watch(id)                    -- keep this thread's entries live; replaces the previous watch; nil stops
 api.on(event, fn)                -- returns an unsubscribe function
-                                 -- "connection" (), "threads" (), "thread" (id)
+                                 -- "environments" (), "threads" (), "thread" (id)
 api.load_earlier(id, cb)
 api.send(id, text, cb)           -- starts a turn, or steers the running one
 api.stop(id, cb)
@@ -93,11 +99,24 @@ api.step_detail(id, step_id, cb) -- result: { detail, diff }; for a step with `d
 api.diff(id, cb)                 -- result: unified patch text for the whole thread
 ```
 
+Thread and project ids are opaque and unique across environments. Every call finds its environment from the id, and there is no default one. To start a thread on a machine, pass the id of a project on it. Request, entry and step ids are T3's own: they are unique within a thread only.
+
+Threads of an environment that goes offline stay in the list as they last were. Calls on them fail at once with "<name> is offline".
+
 ```lua
+Environment = {
+  id,          -- opaque; the same as Thread.environment
+  name, url,   -- from setup(); no url means this machine, which needs no pairing
+  status,      -- "connecting"|"online"|"offline"|"unpaired"; unpaired = only a new :NeoteaPair helps (never paired, expired,
+               -- revoked, or another server answers at that address)
+  message,     -- why it is offline or unpaired, fit to show
+  expires_at,  -- epoch seconds when a paired machine must be paired again
+}
+
 Thread = {
   id, title, project_id, project,          -- project = title
   branch, worktree,                        -- string?, boolean
-  host,                                    -- machine name
+  environment, host,                       -- the environment's id and its name
   status,       -- "working"|"needs"|"failed"|"done"|"idle"; done = finished and not yet visited
   settled,      -- boolean
   activity_at,  -- epoch seconds
@@ -132,15 +151,20 @@ Step = { id, kind = "command"|"edit"|"read"|"search"|"tool"|"thinking"|"text", l
   -- deferred: T3 left the body out of the snapshot. Fetch it with api.step_detail when the step is unfolded.
 ```
 
-A finished run shows like the web UI: user message, one folded `work` entry, final reply. Text written midway goes in the fold as a `text` step. A running run shows its text and its steps in order. IDs are stable across updates, so the UI can key fold state on them. Unknown item types become a `tool` step or are skipped. They never raise. One bad thread, row or item never takes down the connection.
+A finished run shows like the web UI: user message, one folded `work` entry, final reply. Text written midway goes in the fold as a `text` step. A running run shows its text and its steps in order. IDs are stable across updates, so the UI can key fold state on them. Unknown item types become a `tool` step or are skipped. They never raise. One bad thread, row or item never takes down the connection, and one bad environment never affects another.
 
 ## Connection
 
 - Same API as T3's own apps: HTTP snapshots plus Effect RPC over the `/ws` WebSocket. Follow `packages/contracts` in the T3 source (MIT).
-- Send `x-t3-orchestration-protocol: 2`. The local server is 0.1.17; the source checkout is 0.1.18.
+- One direct connection per environment, each with its own socket, token, retry and state. Only the watched thread's environment streams entries.
+- Send `x-t3-orchestration-protocol: 2`. Checked against 0.1.18.
 - Live updates come from `subscribeShell` and `subscribeThread`. Reconnect with backoff and resync from a snapshot.
-- Token scopes: `orchestration:read`, `orchestration:operate`, and nothing else unless a listed feature fails without it. Label `neotea`, 30 days. Store it in `stdpath("state")/neotea/` with mode 0600. Reissue on 401. Never put it in argv, a log or an error message.
-- Bypass proxy variables for loopback addresses.
+- **Address.** There is no TLS, so plain HTTP goes only to loopback and to Tailscale addresses (100.64.0.0/10, fd7a:115c:a1e0::/48). On every connect the name is resolved, that address is checked, and the socket opens to it. Anything else is refused before a socket exists. A name with several addresses gets about 4 seconds for each, until one answers as T3. Others use 100.64.0.0/10 too, so on every connection that isn't loopback our own end must have a Tailscale address before anything is sent. So machines behind a Tailscale subnet router are not supported. Proxy variables are ignored.
+- **Identity.** The first request is `/.well-known/t3/environment`, without credentials. The token is sent only if the environment id is the one it was issued for. If not, that environment stops and says so. On this machine the expected id is the one in `~/.t3/userdata/environment-id`.
+- **Tokens.** Scopes `orchestration:read` and `orchestration:operate`, and nothing else unless a listed feature fails without it. One file per environment in `stdpath("state")/neotea/`, named by the machine's name and not its address, mode 0600, with the environment id. The ids of threads and projects come from the name and the address: a name pointed at another address is another machine. Never put a token or pairing link in argv, a log, a message, an error or the command history.
+- **Shared computers** are not covered: while T3 is stopped, another local user could take its port, repeat its public environment id and receive the token.
+- **This machine** gets a 30-day token from `t3 auth session issue`, and a new one on 401.
+- **Other machines** are paired: the code in the link is traded at `/oauth/token` for a bearer token. Only the code is used; the address comes from `setup()`. T3 fixes such a token at 30 days and renews only DPoP-bound sessions, so pair again after that. On 401 the token is deleted and the environment asks for a new pairing.
 - A version mismatch or bad payload gives a clear `offline` message, never a stack trace.
 
 ## Interface
@@ -148,6 +172,7 @@ A finished run shows like the web UI: user message, one folded `work` entry, fin
 - Opens in its own tabpage, inside the user's normal config. It must not change global options, colours or windows outside that tab. Closing the tab restores everything.
 - Components: `sidebar`, `conversation`, `composer`, `card`, `help`. Each is one file returning a table. A user replacement has the same shape. Document the shape in the README.
 - Every action has a named key that the user can change. `lua/neotea_ui/keys.lua` lists them.
+- `machine` (ours, `gm`) shows the threads of one machine or of all, through `vim.ui.select`. The choice lasts until neotea closes.
 - Markdown: headings, nested lists, bold, inline code, links, quotes, tables, rules, fenced code and diffs. Use Tree-sitter highlighting for fenced code when a parser exists.
 - A redraw keeps the cursor, scroll position, visual selection, folds and draft. It follows the end only when the cursor is already there. A draft belongs to its thread, and a failed send keeps it.
 - Streaming stays smooth in a thread with 300 entries: throttle redraws and cache rendered entries.
@@ -155,8 +180,8 @@ A finished run shows like the web UI: user message, one folded `work` entry, fin
 
 ## Not in this version
 
-Terminals, model and mode pickers, attachments, search, image rendering, HTML renders, remote servers other than `url`.
+Terminals, model and mode pickers, attachments, search, image rendering, HTML renders, HTTPS, DPoP, T3 Connect, SSH, LAN addresses.
 
 ## Tests
 
-`make test` runs headless Neovim with no plugins. It covers WebSocket framing, item-to-entry mapping from recorded and redacted fixtures, reconnecting, and UI rendering against `tests/mock_api.lua`.
+`make test` runs headless Neovim with no plugins. It covers WebSocket framing, item-to-entry mapping from recorded and redacted fixtures, several machines, pairing and reconnecting against `tests/server.lua`, and UI rendering against `tests/mock_api.lua`.

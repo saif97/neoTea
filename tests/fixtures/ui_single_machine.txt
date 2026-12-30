@@ -1,0 +1,256 @@
+#### the first thread
+== sidebar
+  |
+  neotea                                        |0-5:NeoteaBold 5-8:NeoteaMuted
+  |
+  +  New thread                          gn    |2-15:NeoteaMuted 41-43:NeoteaDim
+ ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  |1-133:NeoteaSelectedEdge
+   R  recipes                            3m    |1-45:NeoteaSelectedBg 2-5:NeoteaBadge1 41-43:NeoteaMuted 5-13:NeoteaMuted
+  Keep recipes readable when offline           |1-45:NeoteaSelectedBg 2-36:NeoteaBright
+  ▤ devbox                                ✻    |1-49:NeoteaSelectedBg 2-12:NeoteaMuted 44-47:NeoteaClaude
+ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  |1-133:NeoteaSelectedEdge
+                                               |
+   TM  trail-maps                    ✓ Done    |2-6:NeoteaBadge3 37-45:NeoteaGreen 6-17:NeoteaMuted
+  https://example.com/gpx add an elevatio…     |2-44:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   H  Harbor                    ! Needs you    |2-5:NeoteaBadge2 32-43:NeoteaAmber 5-12:NeoteaMuted
+  Let each service set its own timeout         |2-38:NeoteaBright
+  ▤ buildbox                        ⌥ 57  ✻    |2-14:NeoteaMuted 38-46:NeoteaGreen 46-49:NeoteaClaude
+                                               |
+                                               |
+   R  recipes                   ! Needs you    |2-5:NeoteaBadge1 32-43:NeoteaAmber 5-13:NeoteaMuted
+  Choose how updates reach the app             |2-34:NeoteaBright
+  ▤ devbox                                ◇    |2-12:NeoteaMuted 44-47:NeoteaMuted
+                                               |
+                                               |
+   PA  photo-album              ! Needs you    |2-6:NeoteaBadge5 32-43:NeoteaAmber 6-18:NeoteaMuted
+  Pick a colour for the header                 |2-30:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   PA  photo-album                 ✗ Failed    |2-6:NeoteaBadge5 35-45:NeoteaRed 6-18:NeoteaMuted
+  Deploy the gallery                           |2-20:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   R  recipes                            5d    |2-5:NeoteaBadge1 41-43:NeoteaMuted 5-13:NeoteaMuted
+  Write the style guide                        |2-23:NeoteaMuted
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   R  recipes                     ● Working    |2-5:NeoteaBadge1 34-45:NeoteaBlue 5-13:NeoteaMuted
+  Test the importer                            |2-19:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   TM  trail-maps                 ● Working    |2-6:NeoteaBadge3 34-45:NeoteaBlue 6-17:NeoteaMuted
+  Speed up the trail search                    |2-27:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+  Settled                             39  ›    |2-9:NeoteaMuted 38-45:NeoteaMuted
+  |
+== title %#NeoteaText#  %#NeoteaBadge1# R %#NeoteaMuted# recipes  %#NeoteaDim#/  %#NeoteaBright#Keep recipes readable when offline%#NeoteaText#                                                    %#NeoteaDim#?  keys  
+== composer
+    ╭──────────────────────────────────────────────────────────────────────────────────────────────────────╮  |4-316:NeoteaBorder
+    │                                                                                                      │  |108-112:NeoteaBorder 4-8:NeoteaBorder
+    │                                                                                                      │  |108-112:NeoteaBorder 4-8:NeoteaBorder
+    │                                                                                                      │  |108-112:NeoteaBorder 4-8:NeoteaBorder
+    │ Supervised                                                                      ✻ Opus 5.6 ▂▄▆    ↑  │  |101-107:NeoteaText 107-110:NeoteaDim 113-118:NeoteaSend 118-122:NeoteaBorder 4-8:NeoteaBorder 8-18:NeoteaDim 88-91:NeoteaClaude 91-101:NeoteaText
+    ╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯  |4-316:NeoteaBorder
+      ▤ devbox  │  Local checkout                                                                   ⌥ main  |104-112:NeoteaMuted 16-23:NeoteaLine 23-37:NeoteaMuted 4-16:NeoteaMuted
+== card
+  |
+#### a thread that needs you, on another host
+== sidebar
+  |
+  neotea                                        |0-5:NeoteaBold 5-8:NeoteaMuted
+  |
+  +  New thread                          gn    |2-15:NeoteaMuted 41-43:NeoteaDim
+                                               |
+   R  recipes                            3m    |2-5:NeoteaBadge1 41-43:NeoteaMuted 5-13:NeoteaMuted
+  Keep recipes readable when offline           |2-36:NeoteaMuted
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   TM  trail-maps                    ✓ Done    |2-6:NeoteaBadge3 37-45:NeoteaGreen 6-17:NeoteaMuted
+  https://example.com/gpx add an elevatio…     |2-44:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+ ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  |1-133:NeoteaSelectedEdge
+   H  Harbor                    ! Needs you    |1-45:NeoteaSelectedBg 2-5:NeoteaBadge2 32-43:NeoteaAmber 5-12:NeoteaMuted
+  Let each service set its own timeout         |1-45:NeoteaSelectedBg 2-38:NeoteaBright
+  ▤ buildbox                        ⌥ 57  ✻    |1-51:NeoteaSelectedBg 2-14:NeoteaMuted 38-46:NeoteaGreen 46-49:NeoteaClaude
+ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  |1-133:NeoteaSelectedEdge
+                                               |
+   R  recipes                   ! Needs you    |2-5:NeoteaBadge1 32-43:NeoteaAmber 5-13:NeoteaMuted
+  Choose how updates reach the app             |2-34:NeoteaBright
+  ▤ devbox                                ◇    |2-12:NeoteaMuted 44-47:NeoteaMuted
+                                               |
+                                               |
+   PA  photo-album              ! Needs you    |2-6:NeoteaBadge5 32-43:NeoteaAmber 6-18:NeoteaMuted
+  Pick a colour for the header                 |2-30:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   PA  photo-album                 ✗ Failed    |2-6:NeoteaBadge5 35-45:NeoteaRed 6-18:NeoteaMuted
+  Deploy the gallery                           |2-20:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   R  recipes                            5d    |2-5:NeoteaBadge1 41-43:NeoteaMuted 5-13:NeoteaMuted
+  Write the style guide                        |2-23:NeoteaMuted
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   R  recipes                     ● Working    |2-5:NeoteaBadge1 34-45:NeoteaBlue 5-13:NeoteaMuted
+  Test the importer                            |2-19:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   TM  trail-maps                 ● Working    |2-6:NeoteaBadge3 34-45:NeoteaBlue 6-17:NeoteaMuted
+  Speed up the trail search                    |2-27:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+  Settled                             39  ›    |2-9:NeoteaMuted 38-45:NeoteaMuted
+  |
+== title %#NeoteaText#  %#NeoteaBadge2# H %#NeoteaMuted# Harbor  %#NeoteaDim#/  %#NeoteaBright#Let each service set its own timeout%#NeoteaText#                                                   %#NeoteaDim#?  keys  
+== composer
+    ╭──────────────────────────────────────────────────────────────────────────────────────────────────────╮  |4-316:NeoteaBorder
+    │                                                                                                      │  |108-112:NeoteaBorder 4-8:NeoteaBorder
+    │                                                                                                      │  |108-112:NeoteaBorder 4-8:NeoteaBorder
+    │                                                                                                      │  |108-112:NeoteaBorder 4-8:NeoteaBorder
+    │ Supervised                                                                      ✻ Opus 5.6 ▂▄▆    ↑  │  |101-107:NeoteaText 107-110:NeoteaDim 113-118:NeoteaSend 118-122:NeoteaBorder 4-8:NeoteaBorder 8-18:NeoteaDim 88-91:NeoteaClaude 91-101:NeoteaText
+    ╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯  |4-316:NeoteaBorder
+      ▤ buildbox  │  Worktree                                                           ⌥ service-timeouts  |18-25:NeoteaLine 25-33:NeoteaMuted 4-18:NeoteaMuted 92-112:NeoteaMuted
+== card
+  |
+#### offline
+== sidebar
+  |
+  neotea                             offline    |0-5:NeoteaBold 37-46:NeoteaAmber 5-8:NeoteaMuted
+  |
+  +  New thread                          gn    |2-15:NeoteaMuted 41-43:NeoteaDim
+                                               |
+   R  recipes                            3m    |2-5:NeoteaBadge1 41-43:NeoteaMuted 5-13:NeoteaMuted
+  Keep recipes readable when offline           |2-36:NeoteaMuted
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   TM  trail-maps                    ✓ Done    |2-6:NeoteaBadge3 37-45:NeoteaGreen 6-17:NeoteaMuted
+  https://example.com/gpx add an elevatio…     |2-44:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+ ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  |1-133:NeoteaSelectedEdge
+   H  Harbor                    ! Needs you    |1-45:NeoteaSelectedBg 2-5:NeoteaBadge2 32-43:NeoteaAmber 5-12:NeoteaMuted
+  Let each service set its own timeout         |1-45:NeoteaSelectedBg 2-38:NeoteaBright
+  ▤ buildbox                        ⌥ 57  ✻    |1-51:NeoteaSelectedBg 2-14:NeoteaMuted 38-46:NeoteaGreen 46-49:NeoteaClaude
+ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  |1-133:NeoteaSelectedEdge
+                                               |
+   R  recipes                   ! Needs you    |2-5:NeoteaBadge1 32-43:NeoteaAmber 5-13:NeoteaMuted
+  Choose how updates reach the app             |2-34:NeoteaBright
+  ▤ devbox                                ◇    |2-12:NeoteaMuted 44-47:NeoteaMuted
+                                               |
+                                               |
+   PA  photo-album              ! Needs you    |2-6:NeoteaBadge5 32-43:NeoteaAmber 6-18:NeoteaMuted
+  Pick a colour for the header                 |2-30:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   PA  photo-album                 ✗ Failed    |2-6:NeoteaBadge5 35-45:NeoteaRed 6-18:NeoteaMuted
+  Deploy the gallery                           |2-20:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   R  recipes                            5d    |2-5:NeoteaBadge1 41-43:NeoteaMuted 5-13:NeoteaMuted
+  Write the style guide                        |2-23:NeoteaMuted
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   R  recipes                     ● Working    |2-5:NeoteaBadge1 34-45:NeoteaBlue 5-13:NeoteaMuted
+  Test the importer                            |2-19:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   TM  trail-maps                 ● Working    |2-6:NeoteaBadge3 34-45:NeoteaBlue 6-17:NeoteaMuted
+  Speed up the trail search                    |2-27:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+  Settled                             39  ›    |2-9:NeoteaMuted 38-45:NeoteaMuted
+  |
+== title %#NeoteaText#  %#NeoteaBadge2# H %#NeoteaMuted# Harbor  %#NeoteaDim#/  %#NeoteaBright#Let each service set its own timeout%#NeoteaText#                                %#NeoteaAmber#Version 9 is not supported  
+== composer
+    ╭──────────────────────────────────────────────────────────────────────────────────────────────────────╮  |4-316:NeoteaBorder
+    │                                                                                                      │  |108-112:NeoteaBorder 4-8:NeoteaBorder
+    │                                                                                                      │  |108-112:NeoteaBorder 4-8:NeoteaBorder
+    │                                                                                                      │  |108-112:NeoteaBorder 4-8:NeoteaBorder
+    │ Supervised                                                                      ✻ Opus 5.6 ▂▄▆    ↑  │  |101-107:NeoteaText 107-110:NeoteaDim 113-118:NeoteaSend 118-122:NeoteaBorder 4-8:NeoteaBorder 8-18:NeoteaDim 88-91:NeoteaClaude 91-101:NeoteaText
+    ╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯  |4-316:NeoteaBorder
+      ▤ buildbox  │  Worktree                                                           ⌥ service-timeouts  |18-25:NeoteaLine 25-33:NeoteaMuted 4-18:NeoteaMuted 92-112:NeoteaMuted
+== card
+  |
+#### connecting
+== sidebar
+  |
+  neotea                          connecting    |0-5:NeoteaBold 34-46:NeoteaDim 5-8:NeoteaMuted
+  |
+  +  New thread                          gn    |2-15:NeoteaMuted 41-43:NeoteaDim
+                                               |
+   R  recipes                            3m    |2-5:NeoteaBadge1 41-43:NeoteaMuted 5-13:NeoteaMuted
+  Keep recipes readable when offline           |2-36:NeoteaMuted
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   TM  trail-maps                    ✓ Done    |2-6:NeoteaBadge3 37-45:NeoteaGreen 6-17:NeoteaMuted
+  https://example.com/gpx add an elevatio…     |2-44:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+ ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  |1-133:NeoteaSelectedEdge
+   H  Harbor                    ! Needs you    |1-45:NeoteaSelectedBg 2-5:NeoteaBadge2 32-43:NeoteaAmber 5-12:NeoteaMuted
+  Let each service set its own timeout         |1-45:NeoteaSelectedBg 2-38:NeoteaBright
+  ▤ buildbox                        ⌥ 57  ✻    |1-51:NeoteaSelectedBg 2-14:NeoteaMuted 38-46:NeoteaGreen 46-49:NeoteaClaude
+ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  |1-133:NeoteaSelectedEdge
+                                               |
+   R  recipes                   ! Needs you    |2-5:NeoteaBadge1 32-43:NeoteaAmber 5-13:NeoteaMuted
+  Choose how updates reach the app             |2-34:NeoteaBright
+  ▤ devbox                                ◇    |2-12:NeoteaMuted 44-47:NeoteaMuted
+                                               |
+                                               |
+   PA  photo-album              ! Needs you    |2-6:NeoteaBadge5 32-43:NeoteaAmber 6-18:NeoteaMuted
+  Pick a colour for the header                 |2-30:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   PA  photo-album                 ✗ Failed    |2-6:NeoteaBadge5 35-45:NeoteaRed 6-18:NeoteaMuted
+  Deploy the gallery                           |2-20:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   R  recipes                            5d    |2-5:NeoteaBadge1 41-43:NeoteaMuted 5-13:NeoteaMuted
+  Write the style guide                        |2-23:NeoteaMuted
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   R  recipes                     ● Working    |2-5:NeoteaBadge1 34-45:NeoteaBlue 5-13:NeoteaMuted
+  Test the importer                            |2-19:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+                                               |
+   TM  trail-maps                 ● Working    |2-6:NeoteaBadge3 34-45:NeoteaBlue 6-17:NeoteaMuted
+  Speed up the trail search                    |2-27:NeoteaBright
+  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
+                                               |
+  Settled                             39  ›    |2-9:NeoteaMuted 38-45:NeoteaMuted
+  |
+== title %#NeoteaText#  %#NeoteaBadge2# H %#NeoteaMuted# Harbor  %#NeoteaDim#/  %#NeoteaBright#Let each service set its own timeout%#NeoteaText#                                                %#NeoteaAmber#connecting  
+== composer
+    ╭──────────────────────────────────────────────────────────────────────────────────────────────────────╮  |4-316:NeoteaBorder
+    │                                                                                                      │  |108-112:NeoteaBorder 4-8:NeoteaBorder
+    │                                                                                                      │  |108-112:NeoteaBorder 4-8:NeoteaBorder
+    │                                                                                                      │  |108-112:NeoteaBorder 4-8:NeoteaBorder
+    │ Supervised                                                                      ✻ Opus 5.6 ▂▄▆    ↑  │  |101-107:NeoteaText 107-110:NeoteaDim 113-118:NeoteaSend 118-122:NeoteaBorder 4-8:NeoteaBorder 8-18:NeoteaDim 88-91:NeoteaClaude 91-101:NeoteaText
+    ╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯  |4-316:NeoteaBorder
+      ▤ buildbox  │  Worktree                                                           ⌥ service-timeouts  |18-25:NeoteaLine 25-33:NeoteaMuted 4-18:NeoteaMuted 92-112:NeoteaMuted
+== card
+  |

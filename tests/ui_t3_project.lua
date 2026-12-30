@@ -4,7 +4,8 @@
 -- The Lua API has no archive picker or project creation. Only open projects apply.
 local check, finish = dofile("tests/t3.lua")
 local projects, result
-package.loaded["neotea.api"] = { projects = function() return projects end }
+package.loaded["neotea.api"] = { projects = function() return projects end,
+  environments = function() return { { id = "e", name = "e", status = "online" } } end }
 require("neotea_ui.layout").focus = function() end
 local actions = require("neotea_ui.actions")
 vim.ui.select = function() result = "picker" end

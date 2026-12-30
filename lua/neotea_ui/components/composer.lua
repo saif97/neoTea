@@ -12,6 +12,7 @@ end
 
 function M.placeholder(ctx)
   local t = ctx.thread
+  if t and not ctx.live(t) then return draw.line(t.host) .. " is offline" end
   if not t or #t.entries == 0 then return "Ask for anything" end
   if t.status == "working" then return "Steer the agent, or " .. ctx.key("thread.stop") .. " to stop" end
   return "Ask for follow-up changes"
@@ -43,7 +44,7 @@ function M.render(ctx)
     end
     if t.effort then vim.list_extend(right, effort(draw.line(t.effort))) end
     right[#right + 1] = { "   " }
-    right[#right + 1] = t.status == "working" and ctx.draft_empty and { " ■ ", "NeoteaStop", act = { "thread.stop" } }
+    right[#right + 1] = t.status == "working" and ctx.draft_empty and ctx.live(t) and { " ■ ", "NeoteaStop", act = { "thread.stop" } }
       or { " ↑ ", "NeoteaSend", act = { "send" } }
     rows[#rows + 1] = framed(draw.spread(tw, t.mode and { { draw.line(t.mode), "NeoteaDim" } } or {}, right))
   end

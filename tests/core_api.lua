@@ -1,4 +1,4 @@
-local s, calls, sub = { host = "example" }, {}, {}
+local s, calls, sub = {}, {}, {}
 local now, old = "2026-01-02T00:00:00.000Z", "2026-01-01T00:00:00.000Z"
 local function row(id, fields)
   return vim.tbl_extend("force", { id = id, title = id, status = "completed", projectId = "p",
@@ -43,19 +43,24 @@ function s.rpc(name, args, cb, stream)
   if args.type == "thread.visit" then return cb("Read only") end
   cb(nil, responses[name])
 end
-package.loaded["neotea.connection"] = { start = function(status, ready) ready(s, shell); status("online") end, shutdown = function() end }
+package.loaded["neotea.connection"] = { new = function(_, status, ready)
+  return { start = function() ready(s, shell); status("online") end, stop = function() end }
+end }
+require("neotea").setup({ environments = { { name = "my/box" } } })
 local api = require("neotea.api")
-local function t() return api.thread("t") end
+local function id(own) return "my%2fbox/" .. own end
+local function t() return api.thread(id("t")) end
 local function update(kind, payload)
   sub["orchestration.subscribeThread"](nil, { kind = "event", event = { type = kind, payload = payload } })
 end
 local function change(r) sub["orchestration.subscribeShell"](nil, { kind = "thread.updated", location = "active", thread = r }) end
 api.start()
-assert(#api.threads() == 7 and not api.thread("side") and not api.thread("child") and not api.thread("step"))
-assert(api.thread("seen").status == "idle" and api.thread("unseen").status == "failed")
-assert(api.thread("never").status == "idle" and api.thread("done").status == "done")
-assert(api.thread("auth").status == "idle" and api.threads()[7].id == "renamed")
-assert(t().status == "needs" and t().provider == "claude" and t().host == "example")
+assert(#api.threads() == 7 and not api.thread(id("side")) and not api.thread(id("child")) and not api.thread(id("step")))
+assert(api.thread(id("seen")).status == "idle" and api.thread(id("unseen")).status == "failed")
+assert(api.thread(id("never")).status == "idle" and api.thread(id("done")).status == "done")
+assert(api.thread(id("auth")).status == "idle" and api.threads()[7].id == id("renamed"))
+assert(t().status == "needs" and t().provider == "claude" and t().host == "my/box" and t().environment == "my%2fbox")
+assert(api.projects()[1].id == t().project_id and api.projects()[1].environment == t().environment)
 for _, provider in ipairs({ "codex", "cursor", "other" }) do
   change(row("t", { status = "running", providerInstanceId = provider == "other" and "custom" or provider }))
   assert(t().provider == provider)
@@ -64,10 +69,10 @@ child.pendingRuntimeRequest = nil
 change(child)
 assert(t().status == "working")
 bounded_error = "HTTP 500"
-api.watch("t")
-assert(t().entries[1].kind == "error" and api.connection().status == "online")
+api.watch(id("t"))
+assert(t().entries[1].kind == "error" and api.environments()[1].status == "online")
 bounded_error = nil
-api.watch("t")
+api.watch(id("t"))
 assert(calls[#calls].type == "thread.visit" and calls[#calls].opened)
 assert(t().loaded and #t().entries == 1)
 local late = message("late", 10)
@@ -81,10 +86,10 @@ assert(t().entries[3].id == "middle")
 history_error = "HTTP 400"
 local result
 local function done(err, value) result = err or value or true end
-api.load_earlier("t", done)
+api.load_earlier(id("t"), done)
 assert(result == history_error and #t().entries == 4 and t().has_earlier)
 history_error = nil
-api.load_earlier("t", done)
+api.load_earlier(id("t"), done)
 assert(result == true and #t().entries == 5 and t().entries[1].id == "late" and t().entries[2].id == "overlap")
 update("run.updated", { id = "r", status = "rolled_back" })
 assert(#t().entries == 0)
@@ -97,17 +102,17 @@ update("turn-item.updated", { id = "q", type = "user_input_request", requestId =
 } })
 local option = t().entries[2].questions[1].options[1]
 assert(option.label == "Blue" and option.value == "B")
-api.answer("t", "q1", { color = { option.value, "custom" } }, done)
+api.answer(id("t"), "q1", { color = { option.value, "custom" } }, done)
 assert(vim.deep_equal(calls[#calls].answers.color, { "B", "custom" }))
-api.answer("t", "q1", { color = "Blue" }, done)
+api.answer(id("t"), "q1", { color = "Blue" }, done)
 assert(calls[#calls].answers.color == "Blue")
-api.step_detail("t", "cmd", done)
+api.step_detail(id("t"), "cmd", done)
 assert(result.detail == "echo OK\n\nOK" and calls[#calls].itemId == "cmd")
-api.diff("t", done)
+api.diff(id("t"), done)
 assert(result == "+OK" and calls[#calls].toTurnCount == 1)
 local function launch(mode)
-  api.create({ project_id = "p", text = "Hi" }, done)
-  assert(result == "new" and calls[#calls].workspaceStrategy.type == mode and calls[#calls].generateTitle)
+  api.create({ project_id = id("p"), text = "Hi" }, done)
+  assert(result == id("new") and calls[#calls].projectId == "p" and calls[#calls].workspaceStrategy.type == mode and calls[#calls].generateTitle)
   if mode == "worktree" then assert(calls[#calls].workspaceStrategy.baseRef == "HEAD") end
 end
 launch("worktree")
@@ -116,7 +121,7 @@ launch("root")
 settings.projectSettingsOverrides = { p = { defaultThreadEnvMode = "worktree" } }
 launch("worktree")
 local before = #calls
-api.send("t", "\233", done)
+api.send(id("t"), "\233", done)
 assert(result:find("UTF-8", 1, true) and #calls == before)
 
 update("provider-thread.updated", { contextUsage = { usedTokens = 37, maxTokens = 100, updatedAt = now } })
@@ -135,7 +140,7 @@ assert(t().loaded and t().has_earlier and t().entries == previous.entries and t(
 reload(nil, data)
 assert(t().loaded and t().entries ~= previous.entries and not t().context)
 sub["orchestration.subscribeThread"]("Stream ended")
-assert(api.connection().status == "online" and t().loaded)
+assert(api.environments()[1].status == "online" and t().loaded)
 reload = nil
-api.watch("t")
+api.watch(id("t"))
 assert(reload)

@@ -13,7 +13,7 @@ local REDRAW_MS = 50
 local function open_first()
   local S = M.state
   if S.id then return end
-  local threads = server.threads()
+  local threads = screen.threads(S)
   local first = threads[1]
   for _, t in ipairs(threads) do
     if not t.settled then first = t; break end
@@ -118,7 +118,8 @@ local function autocmds(S)
     return function() vim.schedule(function() if screen.on_screen(S) then callback() end end) end
   end
   on({ "VimResized", "WinResized" }, later(function() screen.relayout(S) end))
-  on("TabEnter", later(function() open_first() screen.relayout(S) end))
+  -- Entering the tab is also how opening it again arrives. Another Neovim may have paired a machine meanwhile.
+  on("TabEnter", later(function() server.refresh() open_first() screen.relayout(S) end))
   on("WinScrolled", function() if screen.on_screen(S) then requests.look(S) end end)
   on("ColorScheme", function() highlights.apply(S.config.highlights) end)
   on({ "TextChanged", "TextChangedI" }, function(e) if e.buf == S.buf.input then screen.draw(S, "composer") end end)
@@ -183,7 +184,7 @@ local function start(S)
   screen.relayout(S)
   use_draft(S, "")
   S.off = {
-    server.on("connection", function() changed("connection") end),
+    server.on("environments", function() changed("connection") end),
     server.on("threads", function() changed("threads") end),
     server.on("thread", function(id) if id == S.id then changed("thread") end end),
   }
@@ -203,7 +204,7 @@ local function start(S)
     end
     local thread, running = screen.thread(S), false
     for _, e in ipairs(thread and thread.entries or {}) do
-      if e.kind == "work" and e.running then S.cache[e.id], running = nil, true end
+      if e.kind == "work" and e.running and screen.live(thread) then S.cache[e.id], running = nil, true end
     end
     if running then screen.draw(S, "conversation") end
   end))
@@ -237,6 +238,23 @@ function M.attach_selection(lines, filetype, path, first_line)
   api.nvim_win_set_cursor(S.win.input, { api.nvim_buf_line_count(S.buf.input), 0 })
   layout.focus(S, "input")
   screen.redraw(M.state)
+end
+
+-- Pair with another machine. The link is a secret: inputsecret() hides it and keeps it out of the history.
+function M.pair(name)
+  local machines = vim.tbl_filter(function(e) return e.url and (name == "" or e.name == name) end, server.environments())
+  local function ask(machine)
+    if not machine then return end
+    local link = vim.fn.inputsecret("Link from t3 pair on " .. draw.line(machine.name) .. ": ")
+    if link == "" then return end
+    server.pair(machine.id, link, function(err)
+      if err then return layout.notify("could not pair with " .. machine.name .. ": " .. err, vim.log.levels.ERROR) end
+      layout.notify("paired with " .. machine.name, vim.log.levels.INFO)
+    end)
+  end
+  if #machines == 0 then return layout.notify("no such machine with a url in setup()", vim.log.levels.WARN) end
+  if #machines == 1 then return ask(machines[1]) end
+  vim.ui.select(machines, { prompt = "Pair with", format_item = function(e) return draw.line(e.name) end }, ask)
 end
 
 function M.diff()

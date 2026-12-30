@@ -72,13 +72,14 @@ n = t.start(160, 60)
 n:open("t1")
 n:lua([[
   local big = { ("line of output\n"):rep(70000), ("x"):rep(1000000), "@@ -1,70000 +0,0 @@\n" .. ("-removed line\n"):rep(70000) }
-  local steps = {}
+  local steps, folds = {}, {}
+  ui.state.folds.t1 = folds
   for i, text in ipairs(big) do
     steps[i] = { id = "big" .. i, kind = "command", label = "big " .. i, status = "running", detail = i < 3 and text or "", diff = i == 3 and text or nil }
-    ui.state.folds["t1w:big" .. i] = true
+    folds["t1w:big" .. i] = true
   end
   steps[4] = { id = "small", kind = "command", label = "small", status = "completed", detail = ("ok\n"):rep(200) .. ("\n"):rep(500) }
-  ui.state.folds["t1w:small"], ui.state.folds.t1w = true, true
+  folds["t1w:small"], folds.t1w = true, true
   api.thread("t1").entries[2].steps = steps
 ]])
 local ms = n:lua([[

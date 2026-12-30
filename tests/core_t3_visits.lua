@@ -17,8 +17,12 @@ function session.get(_, cb)
   cb(nil, { projection = { visibleTurnItems = {}, providerTurns = {}, providerThreads = {}, runs = {}, runtimeRequests = {} } })
 end
 package.loaded["neotea.connection"] = {
-  start = function(status, online) connection, ready = status, online end, shutdown = function() end,
+  new = function(_, status, online)
+    connection, ready = status, online
+    return { start = function() end, stop = function() end }
+  end,
 }
+require("neotea").setup({ environments = { { name = "here" } } })
 local api = require("neotea.api")
 local function update(n, status, completed)
   row = vim.tbl_extend("force", row, { updatedAt = at(n), status = status, latestRunCompletedAt = completed })
@@ -26,10 +30,10 @@ local function update(n, status, completed)
   stream(nil, { kind = "thread.updated", location = "active", thread = row })
 end
 api.start()
-api.watch(row.id)
+api.watch("here/" .. row.id)
 check("waits for the shell", #visits, 0)
 ready(session, shell)
-api.watch(row.id)
+api.watch("here/" .. row.id)
 update(11, "running")
 update(12, "running")
 -- No periodic visits in neotea. Check the immediate opens and completions.
@@ -39,8 +43,8 @@ ready(session, shell)
 check("retries a failed visit when the same shell returns after reconnect", visits[2], { row.id, at(12), true })
 update(20, "completed", at(20))
 check("sends an unseen completion without waiting for the throttle",
-  { visits[3], api.thread(row.id).status }, { { row.id, at(20), false }, "idle" })
+  { visits[3], api.thread("here/" .. row.id).status }, { { row.id, at(20), false }, "idle" })
 api.watch(nil)
 update(30, "completed", at(30))
-check("drops a pending visit when the thread is no longer viewed", { #visits, api.thread(row.id).status }, { 3, "done" })
+check("drops a pending visit when the thread is no longer viewed", { #visits, api.thread("here/" .. row.id).status }, { 3, "done" })
 finish()

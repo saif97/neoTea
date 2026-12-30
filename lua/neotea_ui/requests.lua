@@ -9,7 +9,15 @@ local M = {}
 local READ_MS = 400
 function M.too_soon(since) return since ~= nil and vim.uv.hrtime() - since < READ_MS * 1e6 end
 
--- What is on its way to the server: "send:<thread>", "request:<id>", "stop:<thread>", ... Outlives the tab.
+-- Request, entry and step ids are unique within a thread only. Anything kept for one belongs to its thread.
+-- `of(S, "picks", thread)` is that thread's share of a table on S, and key() names one request in a flat table.
+function M.of(S, name, thread)
+  S[name][thread] = S[name][thread] or {}
+  return S[name][thread]
+end
+function M.key(kind, thread, id) return ("%s:%d:%s:%s"):format(kind, #thread, thread, id) end
+
+-- What is on its way to the server: "send:<thread>", a request's key(), "stop:<thread>", ... Outlives the tab.
 local inflight = {}
 function M.busy(what) return inflight[what] end
 function M.set_busy(what, value) inflight[what] = value end
@@ -25,8 +33,9 @@ function M.track(S, thread)
       else
         shown[e.id] = { thread = thread.id, entry = vim.deepcopy(e), seen = 0 }
         -- Choices made for an earlier version of a question don't carry over.
-        if S.asked[e.id] and not vim.deep_equal(S.asked[e.id], e) then S.picks[e.id] = nil end
-        S.asked[e.id] = shown[e.id].entry
+        local asked = M.of(S, "asked", thread.id)
+        if asked[e.id] and not vim.deep_equal(asked[e.id], e) then M.of(S, "picks", thread.id)[e.id] = nil end
+        asked[e.id] = shown[e.id].entry
       end
     end
   end
@@ -158,14 +167,14 @@ function M.target(S, wanted)
       if r.last then
         if not first or r.first < first.first then first = r end
         if r.last >= top and r.first <= bottom then
-          if M.busy("request:" .. r.entry.request_id) then return end
+          if M.busy(M.key("request", r.thread, r.entry.request_id)) then return end
           if not visible or r.first < visible.first then visible = r end
         end
       end
     end
     rec = visible or first
   end
-  if not rec or not wanted[rec.entry.kind] or M.busy("request:" .. rec.entry.request_id) then return end
+  if not rec or not wanted[rec.entry.kind] or M.busy(M.key("request", rec.thread, rec.entry.request_id)) then return end
   if rec.held then return layout.notify("Move the cursor to the next request to act on it.", vim.log.levels.INFO) end
   return rec.entry
 end

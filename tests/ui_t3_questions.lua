@@ -3,7 +3,8 @@
 local check, finish = dofile("tests/t3.lua")
 local entries = require("neotea.entries")
 local sent, card
-package.loaded["neotea.api"] = { answer = function(_, _, answers) sent = answers end }
+package.loaded["neotea.api"] = { answer = function(_, _, answers) sent = answers end,
+  thread = function() return { environment = "e" } end, environments = function() return { { id = "e", status = "online" } } end }
 local requests = require("neotea_ui.requests")
 requests.confirm = function() return card end
 require("neotea_ui.screen").redraw = function() end
@@ -12,8 +13,8 @@ local actions = require("neotea_ui.actions")
 local function answer(questions, picks)
   sent = nil
   card = entries.build({ { id = "q", type = "user_input_request", requestId = "r", questions = questions, status = "pending" } }, {}, {})[1]
-  requests.set_busy("request:r", nil)
-  actions.answer({ state = { id = "thread", picks = { q = vim.deepcopy(picks) }, cache = {} } }, "q")
+  requests.set_busy(requests.key("request", "thread", "r"), nil)
+  actions.answer({ state = { id = "thread", picks = { thread = { q = vim.deepcopy(picks) } }, cache = {} } }, "q")
   return sent
 end
 local function pick(indices, other)
