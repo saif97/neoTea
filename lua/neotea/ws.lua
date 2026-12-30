@@ -1,3 +1,4 @@
+-- WebSocket frames. No sockets.
 local M = {}
 local char, byte = string.char, string.byte
 local band, bor, bxor, rol = bit.band, bit.bor, bit.bxor, bit.rol

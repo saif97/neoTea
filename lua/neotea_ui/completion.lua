@@ -1,3 +1,4 @@
+-- Ask for matches at the cursor and open Neovim's own completion menu. Late replies are dropped.
 local api, fn = vim.api, vim.fn
 local server = require("neotea.api")
 local screen, drafts = require("neotea_ui.screen"), require("neotea_ui.drafts")

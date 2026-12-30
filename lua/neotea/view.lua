@@ -1,3 +1,4 @@
+-- One thread's snapshot, events and history pages to its content. No I/O.
 local entries = require("neotea.entries")
 local M = {}
 
@@ -52,12 +53,26 @@ local function subagents(v)
   return out
 end
 
+-- T3's guess at the next message. Only for the latest run, once it has completed.
+function M.suggestion(v)
+  local s, latest = v.suggestion, nil
+  if type(s) ~= "table" then return end
+  for _, r in pairs(v.runs) do
+    local gone = r.status == "rolled_back" or (r.status == "cancelled" and not r.startedAt)
+    if not gone and (not latest or (r.ordinal or 0) > (latest.ordinal or 0)) then latest = r end
+  end
+  if not latest or latest.id ~= s.runId or latest.status ~= "completed" then return end
+  local text = vim.trim(entries.clean(s.text))
+  return text ~= "" and text or nil
+end
+
 function M.build(v, thread)
   thread.queue, thread.active_run, thread.active_status, thread.queue_held = queue(v)
   local provider = ({ codex = "Codex", claude = "Claude", cursor = "Cursor" })[thread.provider]
   thread.entries = entries.build(v.items, v.runs, v.requests, provider, v.attempts)
   thread.loaded, thread.has_earlier = true, v.cursor ~= nil
   thread.context, thread.changes, thread.subagents = v.context, v.changes, subagents(v)
+  thread.suggestion = M.suggestion(v)
 end
 
 local function usage(v, record)

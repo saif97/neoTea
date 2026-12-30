@@ -1,3 +1,5 @@
+-- Pick a queued message and edit it, send it early or remove it. To edit or remove, that message must be unchanged and
+-- still queued. To start or steer, the whole queue and the active run must be as they were when the picker opened.
 local api = vim.api
 local server, screen = require("neotea.api"), require("neotea_ui.screen")
 local layout, draw = require("neotea_ui.layout"), require("neotea_ui.draw")

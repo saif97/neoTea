@@ -30,7 +30,7 @@ function M.placeholder(ctx)
   local t = ctx.thread
   if not t or #t.entries == 0 then return "Ask for anything" end
   if t.status == "working" and ctx.live(t) then return "Steer the agent, or " .. ctx.key("thread.stop") .. " to stop" end
-  return "Ask for follow-up changes"
+  return ctx.suggestion and draw.line(ctx.suggestion) or "Ask for follow-up changes"
 end
 
 local levels = { low = 1, medium = 2, high = 3 }
