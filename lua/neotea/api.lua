@@ -184,6 +184,32 @@ function M.answer(id, request_id, answers, cb)
   dispatch(id, "runtime-request.respond", { requestId = request_id, answers = answers }, cb)
 end
 
+-- These paths belong to the server, which may use Windows separators.
+local function project_path(path)
+  if path:match("^%a:[/\\]") then path = path:lower():gsub("\\", "/") end
+  return vim.fs.normalize(path, { expand_env = false })
+end
+
+local function enabled(settings, overrides, id)
+  local instance = (settings.providerInstances or {})[id] or {}
+  local override = (overrides.providerInstances or {})[id] or {}
+  if override.enabled ~= nil then return override.enabled end
+  return instance.enabled ~= false
+end
+
+local function project_model(settings, overrides, selection)
+  if not selection then return end
+  local id = selection.instanceId
+  if not enabled(settings, overrides, id) then return end
+  local prefs = (settings.providerModelPreferences or {})[id] or {}
+  if not vim.list_contains(prefs.hiddenModels or {}, selection.model) then return selection end
+  -- Custom models remain selectable even if the catalog entry is hidden.
+  local instance = (settings.providerInstances or {})[id] or {}
+  for _, custom in ipairs((instance.config or {}).customModels or {}) do
+    if (type(custom) == "table" and custom.slug or custom) == selection.model then return selection end
+  end
+end
+
 function M.create(opts, cb)
   if not utf8:match(opts.text) then return cb("Message is not valid UTF-8") end
   if not session then return cb("T3 is offline") end
@@ -193,17 +219,19 @@ function M.create(opts, cb)
     local overrides = (settings.projectSettingsOverrides or {})[opts.project_id] or {}
     local project = threads.project(opts.project_id) or {}
     local legacy = not settings.projectSettingsFolded and project or {}
-    local model = overrides.defaultModelSelection or legacy.defaultModelSelection or settings.defaultModelSelection
+    local model = project_model(settings, overrides, overrides.defaultModelSelection or legacy.defaultModelSelection)
+      or settings.defaultModelSelection
+    if model and not enabled(settings, overrides, model.instanceId) then model = nil end
     local mode = overrides.defaultThreadEnvMode or legacy.defaultThreadEnvMode
     -- T3 uses the checkout for the first thread of a newly named project.
     if not mode and project.workspaceRoot and config.newProjectsRoot and
-        vim.fs.dirname(project.workspaceRoot) == vim.fs.normalize(config.newProjectsRoot) then
+        vim.fs.dirname(project_path(project.workspaceRoot)) == project_path(config.newProjectsRoot) then
       if not threads.has_threads(opts.project_id) then mode = "local" end
     end
     mode = mode or settings.defaultThreadEnvMode
     if not model then
       for _, provider in ipairs(config.providers) do
-        if provider.status == "ready" then
+        if provider.status == "ready" and enabled(settings, overrides, provider.instanceId) then
           for _, m in ipairs(provider.models) do
             if m.isDefault then model = { instanceId = provider.instanceId, model = m.slug }; break end
           end
