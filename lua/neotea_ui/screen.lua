@@ -157,7 +157,8 @@ local function context(S, name, extra)
       return open
     end,
     key = function(action) return keys.label(action, S.config.keys) end,
-    keys = keys.help(S.config.keys),
+    -- One machine has nothing to pick from.
+    keys = vim.tbl_filter(function(k) return #machines > 1 or k.action ~= "machine" end, keys.help(S.config.keys)),
   }, extra or {})
 end
 

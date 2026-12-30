@@ -53,7 +53,7 @@ function M.help(user)
   local out = {}
   for _, item in ipairs(list) do
     local label = M.label(item[1], user)
-    if label ~= "" then out[#out + 1] = { lhs = label, desc = item[3] } end
+    if label ~= "" then out[#out + 1] = { lhs = label, desc = item[3], action = item[1] } end
   end
   return out
 end
