@@ -15,16 +15,16 @@ You need Neovim 0.12, a true-colour terminal, and T3 Code on this machine or on 
 With [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 ```lua
-{ dir = "~/.t3/projects/neotea" }
+{ "saif97/neoTea" }
 ```
 
-Without a plugin manager:
+Without a plugin manager, clone the repo into Neovim's package directory:
 
-```lua
-vim.opt.rtp:prepend("~/.t3/projects/neotea")
+```sh
+git clone https://github.com/saif97/neoTea.git ~/.local/share/nvim/site/pack/plugins/start/neoTea
 ```
 
-You don't have to call `setup()`.
+Restart Neovim and run `:Neotea`. You don't have to call `setup()`.
 
 lualine draws its winbar over neotea's title row. If you use one, turn it off there:
 
