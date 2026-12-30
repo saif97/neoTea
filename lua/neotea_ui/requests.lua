@@ -41,7 +41,7 @@ end
 
 -- The text was wrapped anew, so what was visible before says nothing.
 function M.forget_read(S)
-  for _, rec in pairs(S.shown) do rec.seen, rec.read_at = 0, nil end
+  for _, rec in pairs(S.shown) do rec.seen, rec.read_at, rec.page_at, rec.obscured = 0, nil, nil, nil end
 end
 
 -- After drawing: find each request's rows. The last one holds its buttons.
@@ -59,24 +59,49 @@ end
 local function viewport(S)
   local win = S.win.conversation
   local view = api.nvim_win_call(win, fn.winsaveview)
-  local height = fn.getwininfo(win)[1].height
+  local info = fn.getwininfo(win)[1]
+  local height = info.height
   local top = view.topline
   -- A card without its own space hides the rows behind it.
   local clear = S.card_covers and layout.valid(S, "card") and top + api.nvim_win_get_height(S.win.card) + 3 or top
   -- The minimum card width can exceed a very narrow or just-resized window.
   if S.pad + S.text_width > api.nvim_win_get_width(win) then clear = top + height end
-  return clear, top + height - 1, height, view.leftcol
+  return clear, top + height - 1, height, view.leftcol, info
+end
+
+-- The conversation does not wrap. Convert just the visible part of this
+-- request to screen coordinates, including the window's winbar offset.
+local function obscured(S, info, from, to)
+  local left = info.wincol - 1 + S.pad
+  local top = info.winrow - 1 + info.winbar + from - info.topline
+  for _, win in ipairs(api.nvim_tabpage_list_wins(S.tab or 0)) do
+    if not layout.name_of(S, win) then
+      local config = api.nvim_win_get_config(win)
+      if config.relative ~= "" and not config.hide then
+        local pos = api.nvim_win_get_position(win)
+        local border = config.border and 2 or 0
+        if pos[1] <= top + to - from and pos[1] + config.height + border > top
+          and pos[2] < left + S.text_width and pos[2] + config.width + border > left then return true end
+      end
+    end
+  end
+  return false
 end
 
 -- Note which rows are visible now. They count from the top down, without gaps.
 function M.look(S)
   if S.popup or not layout.valid(S, "conversation") then return end
-  local top, bottom, _, leftcol = viewport(S)
+  local top, bottom, _, leftcol, info = viewport(S)
   if leftcol > 0 then return end
   for _, rec in pairs(S.shown) do
     local from, to = math.max(top, rec.first or 0), math.min(bottom, rec.last or -1)
-    if from <= to and from <= rec.first + rec.seen then rec.seen = math.max(rec.seen, to - rec.first + 1) end
-    if rec.last and not rec.read_at and rec.seen > rec.last - rec.first then rec.read_at = vim.uv.hrtime() end
+    rec.obscured = from <= to and obscured(S, info, from, to)
+    if rec.obscured then
+      rec.seen, rec.read_at, rec.page_at = 0, nil, nil
+    elseif from <= to and from <= rec.first + rec.seen and to >= rec.first + rec.seen then
+      rec.seen, rec.page_at = to - rec.first + 1, vim.uv.hrtime()
+      if to == rec.last then rec.read_at = rec.page_at end
+    end
   end
 end
 
@@ -109,6 +134,7 @@ function M.confirm(S, id)
   M.look(S)
   local entry, rec = M.current(S, id)
   if not entry then return end
+  if rec.obscured or M.too_soon(rec.page_at) then return nil, rec end
   local top, bottom, height, leftcol = viewport(S)
   local covered = top + height - 1 > bottom
   -- All of it must be visible now. One taller than the window has been read in parts, so its end will do.
