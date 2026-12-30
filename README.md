@@ -150,6 +150,12 @@ To answer a question, press `Enter` on an option. If there are several questions
 
 Your draft and its attachments stay with their thread, and a failed send puts the text back. Drafts are lost when you quit Neovim.
 
+## Scrolling
+
+The conversation stops scrolling at its last line. When there is more below the window, the frame of the message box shows how many lines. Click the count, or press `G` in the conversation, to go to the end.
+
+At the end, the view follows new text. Move the cursor or scroll up to stop that.
+
 ## Suggested messages
 
 After a turn, the empty message box shows the message T3 thinks you will send next. `Tab` puts it in the box, where you can edit it. Nothing is sent until you press `Enter`. To ignore it, just type.
@@ -312,7 +318,7 @@ Some components have more fields:
 
 - `card` and `help`: `width`.
 - `conversation`: `title(ctx)` returns the segments of the top bar.
-- `composer`: `placeholder(ctx)` returns the hint text. `layout(ctx)` returns the frame's height and where the message box sits in it, and makes room for `ctx.strip` rows of attachments above the box. `ctx.attachments` lists them.
+- `composer`: `placeholder(ctx)` returns the hint text. `layout(ctx)` returns the frame's height and where the message box sits in it, and makes room for `ctx.strip` rows of attachments above the box. `ctx.attachments` lists them. `ctx.below` is how many lines of the conversation are hidden below its window.
 
 ## Tests
 

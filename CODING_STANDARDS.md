@@ -37,7 +37,7 @@ Most of the rules below come from bugs that reviews found here.
 ## The interface
 
 - **Leave the user's Neovim alone.** No change to global options, colours or windows outside neotea's tab. Closing the tab restores everything. One exception: `pumheight` and `pummaxwidth` exist only as global options, so they change while the completion menu is open.
-- **A redraw moves nothing.** Cursor, scroll position, selection, folds and draft stay. The view follows the end only if the cursor is there.
+- **A redraw moves nothing.** Cursor, scroll position, selection, folds and draft stay. The view follows the end only if the cursor is there, or the user scrolled down to the end and has not moved the cursor since.
 - **Streaming stays smooth** in a thread with 300 entries: throttle redraws and cache drawn entries.
 - **Act on what was on screen.** A choice made in a picker goes to the thread and machine that were open when it appeared, or nowhere.
 

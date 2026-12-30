@@ -56,17 +56,22 @@ function M.render(ctx)
     row[#row + 1] = { " │", "NeoteaBorder" }
     return row
   end
-  local rows = { { left, { "╭" .. ("─"):rep(tw + 2) .. "╮", "NeoteaBorder" } } }
   -- In the frame, so that it moves nothing and a draft does not hide it.
-  local label
+  local label, more = { "" }, { "" }
   if ctx.thread and not ctx.live(ctx.thread) then
     label = { (" %s is %s "):format(draw.line(ctx.connection.name), format.machine_trouble(ctx.connection)), "NeoteaAmber" }
   elseif t.queue and #t.queue > 0 then
     label = { (" %d queued · %s "):format(#t.queue, ctx.key("queued")), "NeoteaText", act = { "queued" } }
   end
-  if label then
-    label[1] = draw.clip(label[1], tw)
-    rows[1] = { left, { "╭─", "NeoteaBorder" }, label, { ("─"):rep(tw + 1 - draw.width(label[1])) .. "╮", "NeoteaBorder" } }
+  if ctx.below > 0 then
+    more = { (" ↓ %d more line%s · G "):format(ctx.below, ctx.below == 1 and "" or "s"), "NeoteaText", act = { "latest" } }
+    if draw.segs_width({ label, more }) >= tw then more[1] = (" ↓ %d "):format(ctx.below) end
+  end
+  local rows = { { left, { "╭" .. ("─"):rep(tw + 2) .. "╮", "NeoteaBorder" } } }
+  if label[1] ~= "" or more[1] ~= "" then
+    label[1] = draw.clip(label[1], tw - draw.width(more[1]))
+    local line = ("─"):rep(tw - draw.segs_width({ label, more }))
+    rows[1] = { left, { "╭─", "NeoteaBorder" }, label, { line, "NeoteaBorder" }, more, { "─╮", "NeoteaBorder" } }
   end
   local files = ctx.attachments or {}
   for i = 1, math.min(#files, M.max_strip) do
