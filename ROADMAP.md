@@ -47,4 +47,4 @@ Settings, provider sign-in, HTML renders, MCP apps, browser and device previews,
 
 T3's contract is private and changes between releases. For each T3 update: run `make test`, run neotea against the new server, and read the changes in `packages/contracts`. Record the version last checked here.
 
-Last checked: server 0.1.17.
+Last checked: server 0.1.18.
