@@ -426,7 +426,11 @@ end
 ---------------------------------------------------------------- message box
 function A.newline() api.nvim_put({ "", "" }, "c", false, true) end
 
-function A.send(ui)
+function A.complete(ui) require("neotea_ui.completion").request(ui, true) end
+A.queued = require("neotea_ui.queue").open
+function A.queue(ui) A.send(ui, true) end
+
+function A.send(ui, queued)
   local S, buf = ui.state, ui.state.buf.input
   if fn.pumvisible() == 1 then return api.nvim_feedkeys(vim.keycode("<C-y>"), "n", false) end
   local text = drafts.text(buf)
@@ -434,6 +438,7 @@ function A.send(ui)
   local id, t = S.id, screen.thread(ui.state)
   if not t then return notify("Open a thread first.") end
   if offline(t) then return end
+  if queued and t.new then return notify("Send the first message with Enter.") end
   -- This thread opened by itself a moment ago, so the key was pressed before it showed.
   if requests.too_soon(S.auto_at) then return end
   if requests.busy("send:" .. id) then return notify("Still sending the last message.", vim.log.levels.INFO) end
@@ -456,7 +461,8 @@ function A.send(ui)
     local pick = drafts.ids(id)
     server.create({ project_id = t.project_id, text = text, model = pick.model, effort = pick.effort, mode = pick.mode }, done)
   else
-    server.send(id, text, done)
+    local send = queued and server.queue or server.send
+    send(id, text, done)
   end
   screen.redraw(ui.state)
 end

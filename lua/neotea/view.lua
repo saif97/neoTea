@@ -1,7 +1,24 @@
 local entries = require("neotea.entries")
 local M = {}
 
+-- T3 keeps queued messages outside the visible transcript until their turn starts.
+local function queue(v)
+  local out = {}
+  for _, r in pairs(v.runs) do
+    if r.status == "queued" then
+      local m = (v.messages or {})[r.userMessageId]
+      if m and not m.notification and not m.delegatedCompletion and not m.workflowScript then
+        out[#out + 1] = { id = r.id, text = entries.clean(m.text), held = r.queueHeld or false,
+          position = r.queuePosition or r.ordinal, editable = not m.context and not m.textOmitted }
+      end
+    end
+  end
+  table.sort(out, function(a, b) return a.position < b.position end)
+  return out
+end
+
 function M.build(v, thread)
+  thread.queue = queue(v)
   local provider = ({ codex = "Codex", claude = "Claude", cursor = "Cursor" })[thread.provider]
   thread.entries = entries.build(v.items, v.runs, v.requests, provider, v.attempts)
   thread.loaded, thread.has_earlier = true, v.cursor ~= nil
@@ -46,8 +63,11 @@ function M.snapshot(v, data)
   v.ordinal = data.latestLocalTurnOrdinal or -1
   v.items, v.runs, v.requests, v.index, v.counted = {}, {}, {}, {}, {}
   v.usage_at, v.context, v.changes = nil, nil, nil
-  v.attempts, v.cards = {}, {}
+  v.attempts, v.cards, v.messages = {}, {}, {}
   v.cursor = data.hasMoreHistory and data.historyCursor or nil
+  for _, m in ipairs(p.messages or {}) do
+    if m.role == "user" and m.id then v.messages[m.id] = m end
+  end
   for _, r in ipairs(p.runs) do if type(r) == "table" and r.id then v.runs[r.id] = r end end
   for _, r in ipairs(p.attempts or {}) do if type(r) == "table" and r.rootNodeId then v.attempts[r.rootNodeId] = r end end
   for _, r in ipairs(p.runtimeRequests) do if type(r) == "table" and r.id then v.requests[r.id] = r end end
@@ -116,6 +136,7 @@ function M.update(v, msg)
       table.insert(v.items, i, r)
     end
     v.items[i], v.index[r.id] = r, i
+  elseif t == "message.updated" and r.role == "user" and r.id then v.messages[r.id] = r
   elseif t == "run.created" or t == "run.updated" then v.runs[r.id] = r
   elseif t == "run-attempt.updated" then v.attempts[r.rootNodeId] = r
   elseif t == "runtime-request.updated" then v.requests[r.id] = r

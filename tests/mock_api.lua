@@ -424,6 +424,28 @@ function M.send(id, text, cb)
   end, id)
 end
 
+function M.complete(id, choice, prefix, query, cb)
+  call("complete", { id, choice, prefix, query }, cb, function()
+    return { { word = prefix .. ({ ["@"] = "lua/main.lua", ["/"] = "compact", ["$"] = "review" })[prefix] } }
+  end, id)
+end
+
+function M.queue(id, text, cb)
+  call("queue", { id, text }, cb, function()
+    local t = find(id)
+    t.queue = { { id = "queued1", text = text, editable = true } }
+    touch(t)
+  end, id)
+end
+
+function M.queued(id, run, action, value, cb)
+  call("queued", { id, run, action, value }, cb, function()
+    local t = find(id)
+    if action == "edit" then t.queue[1].text = value else t.queue = {} end
+    touch(t)
+  end, id)
+end
+
 function M.stop(id, cb)
   call("stop", { id }, cb, function()
     local t = find(id)

@@ -42,6 +42,11 @@ function M.render(ctx)
     return row
   end
   local rows = { { left, { "╭" .. ("─"):rep(tw + 2) .. "╮", "NeoteaBorder" } } }
+  if t.queue and #t.queue > 0 then
+    local label = draw.clip((" %d queued · %s "):format(#t.queue, ctx.key("queued")), tw)
+    rows[1] = { left, { "╭─", "NeoteaBorder" }, { label, "NeoteaText", act = { "queued" } },
+      { ("─"):rep(tw + 1 - draw.width(label)) .. "╮", "NeoteaBorder" } }
+  end
   for _ = 1, M.layout(ctx).input.height do rows[#rows + 1] = framed(draw.spread(tw, {})) end
   if not ctx.compact then
     local right = {}

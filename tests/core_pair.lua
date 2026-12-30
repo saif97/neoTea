@@ -43,7 +43,7 @@ server.scope, server.code = nil, "CODE123"
 
 -- The address comes from setup(), and only the code from the link.
 assert(not pair(link("CODE123")))
-assert(server.form.scope == "orchestration:read orchestration:operate" and server.form.subject_token == "CODE123")
+assert(server.form.scope == "orchestration:read orchestration:operate filesystem:read" and server.form.subject_token == "CODE123")
 assert(vim.fn.getfperm(file) == "rw-------")
 local saved = vim.json.decode(vim.fn.readfile(file)[1])
 assert(saved.environment == "id-far" and saved.token == "far-token" and saved.expires_at > os.time() + 29 * 86400)

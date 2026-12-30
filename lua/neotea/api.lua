@@ -72,7 +72,7 @@ local function close_view(keep)
   if old and old.cancel then old.cancel() end
   local thread = M.thread(watched)
   if thread and not keep then
-    thread.context, thread.loaded, thread.has_earlier, thread.entries = nil, false, false, {}
+    thread.queue, thread.context, thread.loaded, thread.has_earlier, thread.entries = nil, nil, false, false, {}
   end
   if old and old.loading then pcall(old.loading, "Thread disconnected") end
 end
@@ -264,12 +264,30 @@ end
 
 local utf8 = (vim.lpeg.utfR(0, 0xd7ff) + vim.lpeg.utfR(0xe000, 0x10ffff))^0 * -vim.lpeg.P(1)
 
-function M.send(id, text, cb)
+local function message(id, text, queued, cb)
   if not utf8:match(text) then return cb("Message is not valid UTF-8") end
   dispatch(id, "message.dispatch", {
     createdBy = "user", creationSource = "web", text = text, messageId = random_id(), attachments = {},
-    deliveryIntent = "auto", dispatchMode = { type = "start_immediately" },
+    deliveryIntent = not queued and "auto" or nil,
+    dispatchMode = { type = queued and "queue_after_active" or "start_immediately" },
   }, cb)
+end
+
+function M.send(id, text, cb) message(id, text, false, cb) end
+function M.queue(id, text, cb) message(id, text, true, cb) end
+
+function M.queued(id, run, action, text, cb)
+  if action == "edit" then
+    if not text:find("%S") or not utf8:match(text) then return cb("Invalid queued message") end
+    return dispatch(id, "queued-run.edit", { runId = run, text = text }, cb)
+  elseif action == "cancel" then
+    return dispatch(id, "queued-run.cancel", { runId = run }, cb)
+  elseif action == "start" then
+    return dispatch(id, "queued-run.start", { runId = run }, cb)
+  elseif action == "steer" then
+    return dispatch(id, "queued-message.promote-to-steer", { queuedRunId = run, targetRunId = text }, cb)
+  end
+  cb("Unknown queue action")
 end
 
 function M.stop(id, cb) dispatch(id, "thread.stop", {}, cb) end
@@ -306,6 +324,63 @@ local function target(id)
   local project_id = row and row.projectId or own
   if not row and not env.store.projects[own] then return nil, nil, "This is no longer in the list" end
   return env, row, project_id
+end
+
+-- The paths and provider catalog belong to this thread's machine, even for a local Neovim.
+function M.complete(id, choice, prefix, query, cb)
+  local env, row, project_id = target(id)
+  if not env then return cb(project_id) end
+  local session, project = env.session, env.store.projects[project_id]
+  local cwd = (row and row.worktreePath) or (project and project.workspaceRoot)
+  if not cwd then return cb("No project folder") end
+  if prefix == "@" then
+    return session.rpc("projects.searchEntries", { cwd = cwd, query = query, limit = 80, kind = "file" }, function(err, result)
+      if err and env.url and err:find("filesystem:read", 1, true) then
+        return cb("Pair again for file search with :NeoteaPair " .. env.name)
+      end
+      if err then return cb(err) end
+      local out = {}
+      for _, file in ipairs(result.entries or {}) do
+        if type(file.path) == "string" and not file.path:find("%c") then
+          out[#out + 1] = { word = "@" .. file.path }
+        end
+      end
+      cb(nil, out)
+    end)
+  end
+  local function catalog(instance)
+    if not instance or session ~= env.session then return cb("Provider unavailable") end
+    session.rpc("server.refreshProviders", { instanceId = instance, cwd = cwd, workspaceSnapshotsOnDemand = true },
+      function(err, result)
+        if err then return cb(err) end
+        local out = {}
+        for _, provider in ipairs(result.providers or {}) do
+          if provider.instanceId == instance then
+            local source = provider
+            for _, snapshot in ipairs(provider.workspaceSnapshots or {}) do
+              if snapshot.cwd == cwd then source = snapshot break end
+            end
+            local skills = prefix == "$"
+            local items = skills and source.skills or source.slashCommands
+            for _, item in ipairs(items or {}) do
+              local name = clean(item.name)
+              if name ~= "" and not name:find("%s") and vim.startswith(name:lower(), query:lower())
+                and (not skills or (item.enabled and item.userInvocable ~= false)) then
+                out[#out + 1] = { word = prefix .. name, menu = clean(item.shortDescription or item.description):gsub("%s+", " ") }
+              end
+            end
+          end
+        end
+        cb(nil, out)
+      end)
+  end
+  if row then return catalog(row.modelSelection.instanceId) end
+  session.rpc("server.getConfig", vim.empty_dict(), function(err, server)
+    if err then return cb(err) end
+    local scope = models.scope(server, project_id, project)
+    local model = models.start(scope, models.default_model(scope), nil, { model = choice.model })
+    catalog(model and model.instanceId)
+  end)
 end
 
 -- What may be chosen on the machine of a thread, or of a project for a thread not created yet. `choice` is what the

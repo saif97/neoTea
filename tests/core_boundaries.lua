@@ -2,7 +2,7 @@ local function read(path) return table.concat(vim.fn.readfile(path), "\n") end
 
 local core = { "config", "ws", "http", "entries", "connection", "models", "threads", "view", "api" }
 local ui = { "draw", "highlights", "keys", "stats", "format", "markdown", "layout", "components",
-  "drafts", "requests", "screen", "find", "actions", "init" }
+  "drafts", "requests", "screen", "find", "queue", "completion", "actions", "init" }
 local function rank(order, name)
   if name:match("^components%.") then name = "components" end
   for i, module in ipairs(order) do if module == name then return i end end

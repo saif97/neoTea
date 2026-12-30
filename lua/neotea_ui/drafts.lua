@@ -14,6 +14,8 @@ function M.get(id)
     drafts[id] = buf
     layout.name(buf, "message-" .. buf)
     vim.bo[buf].bufhidden = "hide"
+    vim.b[buf].completion = false -- avoid a second menu from blink.cmp
+    vim.bo[buf].completeopt = "menu,menuone,noselect,noinsert"
     vim.bo[buf].filetype = "neotea-compose"
   end
   return buf

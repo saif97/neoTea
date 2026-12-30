@@ -123,6 +123,15 @@ local function autocmds(S)
   on("WinScrolled", function() if screen.on_screen(S) then requests.look(S) end end)
   on("ColorScheme", function() highlights.apply(S.config.highlights) end)
   on({ "TextChanged", "TextChangedI" }, function(e) if e.buf == S.buf.input then screen.draw(S, "composer") end end)
+  on("CompleteDone", function(e)
+    if e.buf == S.buf.input then S.completed = api.nvim_buf_get_changedtick(e.buf) end
+  end)
+  on({ "TextChangedI", "TextChangedP" }, function(e)
+    if e.buf == S.buf.input and api.nvim_buf_get_changedtick(e.buf) ~= S.completed
+      and fn.complete_info({ "selected" }).selected == -1 then
+      require("neotea_ui.completion").request(M, false)
+    end
+  end)
   on("CursorMoved", function()
     if api.nvim_get_current_win() ~= S.win.sidebar then return end
     local row = (S.rows.sidebar or {})[api.nvim_win_get_cursor(0)[1]]

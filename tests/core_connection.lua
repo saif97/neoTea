@@ -42,6 +42,7 @@ assert(issued() == 1 and not vim.fn.readfile(dir .. "/issued")[1]:find("secret",
 assert(not vim.uv.fs_stat(dir .. "/neotea/" .. old))
 for _, name in ipairs({ old .. ".json", old:sub(2) }) do assert(vim.uv.fs_unlink(dir .. "/neotea/" .. name)) end
 local token = vim.fn.glob(dir .. "/neotea/*", false, true)
+assert(vim.fn.readfile(dir .. "/issued")[1]:find("--scope filesystem:read", 1, true))
 assert(#token == 1 and vim.fn.getfperm(token[1]) == "rw-------")
 assert(vim.json.decode(vim.fn.readfile(token[1])[1]).environment == "server-1")
 -- The first request asks who the server is and carries no token.

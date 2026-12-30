@@ -3,9 +3,9 @@ local uv = vim.uv
 local M = {}
 local token_dir = vim.fn.stdpath("state") .. "/neotea"
 local ws_path = "/ws?orchestrationProtocol=2"
-local scopes = { "orchestration:read", "orchestration:operate" }
+local scopes = { "orchestration:read", "orchestration:operate", "filesystem:read" }
 local issue = { "t3", "auth", "session", "issue", "--token-only", "--label", "neotea", "--ttl", "30d",
-  "--scope", scopes[1], "--scope", scopes[2] }
+  "--scope", scopes[1], "--scope", scopes[2], "--scope", scopes[3] }
 local invalid = "Invalid T3 response (expected protocol 2)"
 
 -- JavaScript may serialize an incomplete UTF-16 pair while a reply is streaming.
@@ -215,7 +215,7 @@ local function open(env, ready, online, lost)
       job = nil
       local value = vim.trim(result.stdout or "")
       if result.code ~= 0 or not value:match("^[%w%p]+$") then return fail("Failed to issue T3 token") end
-      if not save(env, { environment = id, token = value }) then return fail("Cannot store T3 token") end
+      if not save(env, { environment = id, token = value, file_search = true }) then return fail("Cannot store T3 token") end
       fresh = true
       cb(value)
     end)))
@@ -241,8 +241,8 @@ local function open(env, ready, online, lost)
     else
       url, id = this_machine()
       if not url then return fail("Start T3 on this machine") end
-      -- A token from before T3 was set up anew.
-      if saved and saved.environment ~= id then saved = nil end
+      -- Renew local tokens issued before file search, or before T3 was set up anew.
+      if saved and (saved.environment ~= id or not saved.file_search) then saved = nil end
     end
     reach(url, scope, guard(function(err, peer, found)
       if err then return fail(err) end

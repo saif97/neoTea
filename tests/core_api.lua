@@ -133,6 +133,51 @@ assert(t().context.used == 37 and t().changes.added == 3 and t().changes.removed
 local previous = t()
 change(row("t", { title = "Renamed" }))
 assert(t().title == "Renamed" and t().entries == previous.entries and t().context == previous.context)
+-- T3 decides whether to start a queued message. There is no steer intent.
+api.queue(id("t"), "later", done)
+local queued = calls[#calls]
+assert(queued.type == "message.dispatch" and queued.threadId == "t" and queued.text == "later")
+assert(queued.dispatchMode.type == "queue_after_active" and queued.deliveryIntent == nil)
+api.send(id("t"), "now", done)
+assert(calls[#calls].dispatchMode.type == "start_immediately" and calls[#calls].deliveryIntent == "auto")
+update("run.created", { id = "q2", status = "queued", userMessageId = "m2", ordinal = 2, queuePosition = 1 })
+update("message.updated", { id = "m2", role = "user", text = "first" })
+update("message.updated", { id = "m1", role = "user", text = "second" })
+update("run.created", { id = "q1", status = "queued", userMessageId = "m1", ordinal = 1, queuePosition = 2 })
+assert(#t().queue == 2 and t().queue[1].text == "first" and t().queue[2].text == "second")
+api.queued(id("t"), "q1", "edit", "changed", done)
+assert(calls[#calls].type == "queued-run.edit" and calls[#calls].text == "changed" and not calls[#calls].attachments)
+api.queued(id("t"), "q2", "steer", "r", done)
+assert(calls[#calls].type == "queued-message.promote-to-steer" and calls[#calls].targetRunId == "r" and calls[#calls].queuedRunId == "q2")
+update("run.updated", { id = "q2", status = "running" })
+assert(#t().queue == 1 and t().queue[1].id == "q1")
+for _, action in ipairs({ "start", "cancel" }) do
+  api.queued(id("t"), "q1", action, nil, done)
+  assert(calls[#calls].type == "queued-run." .. action and calls[#calls].runId == "q1")
+end
+update("run.updated", { id = "q1", status = "cancelled" })
+assert(#t().queue == 0)
+
+project.workspaceRoot = "/project"
+change(row("t", { worktreePath = "/checkout" }))
+responses["projects.searchEntries"] = { entries = { { path = "a b.lua" }, { path = "bad\npath" } } }
+api.complete(id("t"), {}, "@", "a", done)
+assert(calls[#calls].cwd == "/checkout" and calls[#calls].query == "a" and #result == 1 and result[1].word == "@a b.lua")
+api.complete(id("p"), {}, "@", "a", done)
+assert(calls[#calls].cwd == "/project")
+responses["server.refreshProviders"] = { providers = {
+  { instanceId = "other", skills = { { name = "wrong", enabled = true } } },
+  { instanceId = "claudeAgent", workspaceSnapshots = {
+    { cwd = "/checkout", skills = { { name = "review", enabled = true }, { name = "disabled", enabled = false },
+      { name = "internal", enabled = true, userInvocable = false } }, slashCommands = { { name = "compact" }, { name = "help" } } }
+  } },
+} }
+api.complete(id("t"), {}, "$", "", done)
+assert(calls[#calls].instanceId == "claudeAgent" and #result == 1 and result[1].word == "$review")
+api.complete(id("t"), {}, "/", "co", done)
+assert(#result == 1 and result[1].word == "/compact")
+
+previous = t()
 local reload
 s.get = function(_, cb) reload = cb end
 sub["orchestration.subscribeShell"](nil, { kind = "snapshot", snapshot = shell })
