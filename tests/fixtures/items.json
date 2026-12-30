@@ -1,0 +1,17 @@
+[
+  {"type": "user_message", "status": "completed", "inputIntent": "turn_start", "attachments": [], "id": "item0", "runId": "run1", "text": "Example", "ordinal": 1, "threadId": "thread"},
+  {"type": "command_execution", "status": "completed", "id": "item1", "runId": "run1", "input": "cat example.txt", "ordinal": 2, "threadId": "thread", "outputOmitted": true},
+  {"type": "reasoning", "status": "completed", "streaming": false, "id": "item2", "runId": "run1", "text": "Thinking", "ordinal": 3, "threadId": "thread"},
+  {"type": "assistant_message", "phase": "commentary", "status": "completed", "streaming": false, "id": "item3", "runId": "run1", "text": "Checking", "ordinal": 4, "threadId": "thread"},
+  {"type": "approval_request", "status": "completed", "requestKind": "file-change", "id": "item4", "runId": "run1", "requestId": "request1", "prompt": "Change example.txt?", "ordinal": 5, "threadId": "thread"},
+  {"type": "file_change", "status": "completed", "id": "item5", "runId": "run1", "fileName": "example.txt", "ordinal": 6, "threadId": "thread"},
+  {"type": "assistant_message", "phase": "final_answer", "status": "completed", "streaming": false, "id": "item6", "runId": "run1", "text": "Done", "ordinal": 7, "threadId": "thread"},
+  {"type": "checkpoint", "status": "completed", "id": "item7", "runId": "run1", "ordinal": 8, "threadId": "thread"},
+  {"type": "user_message", "status": "completed", "inputIntent": "turn_start", "attachments": [], "id": "item8", "runId": "run5", "text": "Example", "ordinal": 9, "threadId": "thread"},
+  {"type": "reasoning", "status": "completed", "streaming": false, "id": "item9", "runId": "run5", "text": "Thinking", "ordinal": 10, "threadId": "thread"},
+  {"type": "assistant_message", "phase": "commentary", "status": "completed", "streaming": false, "id": "item10", "runId": "run5", "text": "Checking", "ordinal": 11, "threadId": "thread"},
+  {"type": "user_input_request", "status": "completed", "id": "item11", "runId": "run5", "requestId": "request5", "questions": [{"id": "q", "header": "Color", "question": "Which color?", "options": [{"label": "Blue", "description": "Cool"}, {"label": "Red", "description": "Warm"}]}], "ordinal": 12, "threadId": "thread"},
+  {"type": "user_message", "status": "completed", "inputIntent": "steer", "attachments": [], "id": "item12", "runId": "run5", "text": "Example", "ordinal": 13, "threadId": "thread"},
+  {"type": "assistant_message", "phase": "final_answer", "status": "completed", "streaming": false, "id": "item13", "runId": "run5", "text": "Done", "ordinal": 14, "threadId": "thread"},
+  {"type": "checkpoint", "status": "completed", "id": "item14", "runId": "run5", "ordinal": 15, "threadId": "thread"}
+]

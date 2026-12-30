@@ -1,0 +1,101 @@
+local entries = require("neotea.entries")
+local threads = require("neotea.threads")
+local M = {}
+
+function M.build(v)
+  local thread = threads.get(v.id)
+  if not thread then return end
+  local provider = ({ codex = "Codex", claude = "Claude", cursor = "Cursor" })[thread.provider]
+  thread.entries = entries.build(v.items, v.runs, v.requests, provider, v.attempts)
+  thread.loaded, thread.has_earlier = true, v.cursor ~= nil
+  thread.context, thread.changes = v.context, v.changes
+end
+
+local function usage(v, record)
+  local u = record.contextUsage or record.tokenUsage
+  if not u or not u.maxTokens then return end
+  local at = u.updatedAt or record.updatedAt
+  if v.usage_at and at < v.usage_at then return end
+  v.usage_at, v.context = at, { used = u.usedTokens, max = u.maxTokens }
+end
+
+local function checkpoint(v, record)
+  if not record.appRunOrdinal or record.status ~= "ready" or v.counted[record.id] then return end
+  v.counted[record.id] = true
+  v.changes = v.changes or { added = 0, removed = 0 }
+  for _, f in ipairs(record.filesTotal and { record.filesTotal } or record.files) do
+    v.changes.added = v.changes.added + f.additions
+    v.changes.removed = v.changes.removed + f.deletions
+  end
+end
+
+function M.snapshot(v, data)
+  local p = data.projection
+  assert(type(p.visibleTurnItems) == "table")
+  v.ordinal = data.latestLocalTurnOrdinal or -1
+  v.items, v.runs, v.requests, v.index, v.counted = {}, {}, {}, {}, {}
+  v.usage_at, v.context, v.changes = nil, nil, nil
+  v.attempts = {}
+  v.cursor = data.hasMoreHistory and data.historyCursor or nil
+  for _, r in ipairs(p.runs) do if type(r) == "table" and r.id then v.runs[r.id] = r end end
+  for _, r in ipairs(p.attempts or {}) do if type(r) == "table" and r.rootNodeId then v.attempts[r.rootNodeId] = r end end
+  for _, r in ipairs(p.runtimeRequests) do if type(r) == "table" and r.id then v.requests[r.id] = r end end
+  for _, r in ipairs(p.providerThreads) do pcall(usage, v, r) end
+  for _, r in ipairs(p.providerTurns) do pcall(usage, v, r) end
+  for _, r in ipairs(p.checkpoints or {}) do pcall(checkpoint, v, r) end
+  for _, projected in ipairs(p.visibleTurnItems) do
+    local item = type(projected) == "table" and projected.item
+    if type(item) == "table" and type(item.id) == "string" then
+      if item.threadId == v.id and type(item.ordinal) == "number" then v.ordinal = math.max(v.ordinal, item.ordinal) end
+      table.insert(v.items, item)
+      v.index[item.id] = #v.items
+    end
+  end
+  return true
+end
+
+function M.update(v, msg)
+  if msg.kind == "snapshot" then return M.snapshot(v, msg) end
+  if msg.kind ~= "event" then return end
+  local t, r = msg.event.type, msg.event.payload
+  if t == "turn-item.updated" and r.id then
+    local i = v.index[r.id]
+    if not i then
+      i = #v.items + 1
+      if type(r.ordinal) == "number" then
+        if r.ordinal <= v.ordinal and not entries.active[(v.runs[r.runId] or {}).status] then return end
+        while i > 1 do
+          local prev = v.items[i - 1]
+          if prev.threadId ~= v.id or (prev.ordinal or 0) <= r.ordinal then break end
+          v.index[prev.id], i = i, i - 1
+        end
+      end
+      table.insert(v.items, i, r)
+    end
+    v.items[i], v.index[r.id] = r, i
+  elseif t == "run.created" or t == "run.updated" then v.runs[r.id] = r
+  elseif t == "run-attempt.updated" then v.attempts[r.rootNodeId] = r
+  elseif t == "runtime-request.updated" then v.requests[r.id] = r
+  elseif t == "provider-turn.updated" or t == "provider-thread.updated" then usage(v, r)
+  elseif t == "checkpoint.captured" then checkpoint(v, r)
+  else return end
+  return true
+end
+
+function M.history(v, data)
+  assert(type(data.items) == "table")
+  local items, seen = {}, {}
+  for _, projected in ipairs(data.items) do
+    local item = type(projected) == "table" and projected.item
+    if type(item) == "table" and type(item.id) == "string" and not seen[item.id] then
+      table.insert(items, v.items[v.index[item.id]] or item)
+      seen[item.id] = true
+    end
+  end
+  for _, item in ipairs(v.items) do if not seen[item.id] then table.insert(items, item) end end
+  v.items = items
+  for i, item in ipairs(v.items) do v.index[item.id] = i end
+  v.cursor = data.hasMoreHistory and data.nextCursor or nil
+end
+
+return M

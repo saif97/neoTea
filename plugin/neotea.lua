@@ -1,0 +1,15 @@
+if vim.g.loaded_neotea then return end
+vim.g.loaded_neotea = true
+
+local command = vim.api.nvim_create_user_command
+-- `nvim +Neotea` runs before VimEnter, where a config may restore a session over our tab.
+local function ready(fn)
+  if vim.v.vim_did_enter == 1 then return fn() end
+  vim.api.nvim_create_autocmd("VimEnter", { once = true, callback = vim.schedule_wrap(fn) })
+end
+command("Neotea", function() ready(function() require("neotea_ui").open() end) end, {})
+command("NeoteaDiff", function() ready(function() require("neotea_ui").diff() end) end, {})
+command("NeoteaSend", function(range)
+  local lines = vim.api.nvim_buf_get_lines(0, range.line1 - 1, range.line2, false)
+  require("neotea_ui").attach_selection(lines, vim.bo.filetype, vim.api.nvim_buf_get_name(0), range.line1)
+end, { range = true })
