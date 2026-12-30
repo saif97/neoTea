@@ -144,7 +144,13 @@ local steps = setmetatable({}, { __mode = "k" })
 local times = setmetatable({}, { __mode = "k" })
 local missing_run = {}
 
+local function blank(item)
+  return item.type == "assistant_message" and type(item.text) == "string" and not item.text:find("%S")
+    and not item.streaming and not (type(item.attachments) == "table" and item.attachments[1])
+end
+
 local function visible(item, run, attempts, stops)
+  if blank(item) then return false end
   if run.status == "rolled_back" then return false end
   if item.type == "run_interrupt_result" and attempts and not stops[item.runId] then
     local attempt = attempts[item.nodeId]
@@ -161,9 +167,35 @@ local function substantive(text)
   local n = vim.fn.strchars(text)
   if n < 120 then return false end
   if n >= 320 or text:find("\n\n") or text:match("^#") then return true end
-  local start = text:lower():gsub("^now ", ""):gsub("’", "'")
+  local start = text:lower():gsub("^now ", ""):gsub("’", "'"):gsub("^i'm still ", "i'm ")
   return not (start:match("^let me check") or start:match("^i'll ") or start:match("^i will ") or
     start:match("^i'm %a+ing ") or start:match("^i am %a+ing "))
+end
+
+local housekeeping = {
+  watch_pull_request = true, unwatch_pull_request = true, link_pull_request = true, link_pull_requests = true,
+  link_issue = true, t3_background_wait = true, taskstop = true, manage_task = true, t3_preview_close = true,
+  preview_close = true, device_close = true, t3_thread_organize = true,
+}
+
+local function steer(item)
+  return item.type == "user_message" and (item.inputIntent == "steer" or item.inputIntent == "promoted_queued_to_steer")
+end
+
+-- A short sign-off can follow a substantial answer and a few housekeeping calls.
+-- Only the terminal sign-off matters, so remember just the last possible answer.
+local function sign_off(turn, item)
+  local text = vim.trim(clean(item.text))
+  local n = vim.fn.strchars(text)
+  local lines = "\n" .. text
+  local rich = lines:find("\n#+%s") or lines:find("\n```") or lines:find("\n|[^\n]+|")
+  local _, bullets = lines:gsub("\n[ \t]*[%-%*+]%s+", "")
+  turn.retain = n <= 260 and not rich and bullets < 2 and turn.answer
+    and turn.length >= n * 1.5 and turn.answer
+  if n >= 180 then
+    turn.answer = not item.phase and substantive(text) and item.id
+    turn.length, turn.tools, turn.work = n, 0, 0
+  end
 end
 
 -- Async notifications and reasoning do not separate a steer from its answer.
@@ -171,17 +203,21 @@ local function retained_replies(items)
   local state, keep, stops = {}, {}, {}
   for _, item in ipairs(items) do
     local r = type(item) == "table" and type(item.id) == "string" and item.runId
-    if type(r) == "string" and item.type ~= "reasoning" and item.delivery ~= "async" then
+    if type(r) == "string" and type(item.type) == "string" and item.type ~= "reasoning"
+      and item.delivery ~= "async" and not blank(item) then
       local turn = state[r] or {}
       state[r] = turn
       if item.type == "run_interrupt_request" and item.status ~= "cancelled" then stops[r] = true end
       if item.type == "assistant_message" then
+        sign_off(turn, item)
         if turn.candidate then keep[turn.candidate] = true end
         turn.candidate = turn.awaiting and item.id
         turn.final, turn.previous, turn.paused, turn.awaiting = item.id, item, false, false
       else
-        turn.candidate = nil
-        if item.type == "user_message" and item.inputIntent == "steer" then
+        turn.candidate, turn.awaiting = nil, false
+        if item.type == "user_input_request" and item.questionAnswer and turn.previous
+          and turn.previous.phase ~= "commentary" then keep[turn.previous.id] = true end
+        if steer(item) then
           local reply = turn.previous
           if reply and reply.phase ~= "commentary" and (turn.paused or substantive(reply.text)) then
             keep[reply.id] = true
@@ -189,6 +225,17 @@ local function retained_replies(items)
           turn.awaiting = true
         end
         local tool = item.toolName and clean(item.toolName):lower()
+        if turn.answer then
+          if steer(item) or item.type:match("_request$") then
+            turn.answer = nil
+          elseif housekeeping[tool and (tool:match(".*__(.+)$") or tool)] then
+            turn.tools = turn.tools + 1
+            if turn.tools > 4 then turn.answer = nil end
+          else
+            turn.work = turn.work + 1
+            if turn.work > 1 or turn.length < 400 then turn.answer = nil end
+          end
+        end
         if item.type == "approval_request" or item.type == "user_input_request" or item.type == "secret_request"
           or (tool and (tool:match("askuserquestion$") or tool:match("ask_question$") or tool:match("request_secret$"))) then
           turn.paused = true
@@ -198,12 +245,15 @@ local function retained_replies(items)
       end
     end
   end
-  for _, turn in pairs(state) do if turn.final then keep[turn.final] = true end end
+  for _, turn in pairs(state) do
+    if turn.final then keep[turn.final] = true end
+    if turn.retain then keep[turn.retain] = true end
+  end
   return keep, stops
 end
 
 function M.build(items, runs, requests, provider, attempts)
-  local entries, folds, starts = {}, {}, {}
+  local entries, folds, starts, split = {}, {}, {}, {}
   local now = os.time()
   local keep, stops = retained_replies(items)
   local function append(item)
@@ -211,6 +261,7 @@ function M.build(items, runs, requests, provider, attempts)
     local run = runs[run_id] or missing_run
     if not visible(item, run, attempts, stops) then return end
     local running = active[run.status] == true
+    if run_id and steer(item) then split[run_id] = true end
     local entry
     if t == "user_message" or (t == "assistant_message" and (running or not run_id or keep[id] or item.delivery == "async")) then
       entry = messages[item]
@@ -242,7 +293,8 @@ function M.build(items, runs, requests, provider, attempts)
         time = { start = run.startedAt and M.epoch(run.startedAt), finish = run.completedAt and M.epoch(run.completedAt) }
         times[run] = time
       end
-      if not work or (running and entries[#entries] ~= work) then
+      if not work or split[key] or (running and entries[#entries] ~= work) then
+        split[key] = nil
         starts[key] = time.start or M.epoch(item.startedAt)
         work = { kind = "work", id = "work:" .. (work and id or key), running = running, seconds = 0, steps = {} }
         folds[key], entry = work, work
