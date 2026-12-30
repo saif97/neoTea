@@ -33,3 +33,16 @@ for _, case in ipairs(dofile("tests/request_text.lua")) do
   end
 end
 assert(#failures == 0, table.concat(failures, ", "))
+
+-- Even a window narrower than the minimum text width must not credit a
+-- clipped command as read. Use the real viewport and an isolated scratch buffer.
+local requests = require("neotea_ui.requests")
+local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+local rec = { first = 1, last = 1, seen = 0 }
+local state = { win = { conversation = win }, buf = { conversation = buf }, shown = { a = rec },
+  pad = 2, text_width = vim.api.nvim_win_get_width(win) }
+requests.look(state)
+assert(not rec.read_at, "clipped request counted as read")
+state.text_width = state.text_width - 2
+requests.look(state)
+assert(rec.read_at, "fully visible request")

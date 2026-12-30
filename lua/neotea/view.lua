@@ -49,7 +49,7 @@ function M.snapshot(v, data)
   v.ordinal = data.latestLocalTurnOrdinal or -1
   v.items, v.runs, v.requests, v.index, v.counted = {}, {}, {}, {}, {}
   v.usage_at, v.context, v.changes = nil, nil, nil
-  v.attempts = {}
+  v.attempts, v.cards = {}, {}
   v.cursor = data.hasMoreHistory and data.historyCursor or nil
   for _, r in ipairs(p.runs) do if type(r) == "table" and r.id then v.runs[r.id] = r end end
   for _, r in ipairs(p.attempts or {}) do if type(r) == "table" and r.rootNodeId then v.attempts[r.rootNodeId] = r end end
@@ -63,6 +63,14 @@ function M.snapshot(v, data)
       if item.threadId == v.id and type(item.ordinal) == "number" then v.ordinal = math.max(v.ordinal, item.ordinal) end
       table.insert(v.items, item)
       v.index[item.id] = #v.items
+    end
+  end
+  -- A bounded snapshot can retain requests outside the visible window.
+  -- Their live text takes precedence when an older page finally shows them.
+  for _, item in ipairs(p.turnItems or {}) do
+    if type(item) == "table" and item.id and not v.index[item.id]
+      and (item.type == "approval_request" or item.type == "user_input_request") then
+      v.cards[item.id] = item
     end
   end
   return true
@@ -96,7 +104,10 @@ function M.update(v, msg)
           for _, item in ipairs(v.items) do
             if r.runId and item.runId == r.runId and (item.ordinal or 0) <= ordinal then loaded = true; break end
           end
-          if not loaded then return end
+          if not loaded then
+            if r.type == "approval_request" or r.type == "user_input_request" then v.cards[r.id] = r end
+            return
+          end
         end
         while i > 1 do
           local prev = v.items[i - 1]
@@ -123,7 +134,8 @@ function M.history(v, data)
   for _, projected in ipairs(data.items) do
     local item = projected_item(projected)
     if item and not seen[item.id] then
-      table.insert(items, v.items[v.index[item.id]] or item)
+      table.insert(items, v.items[v.index[item.id]] or v.cards[item.id] or item)
+      v.cards[item.id] = nil
       seen[item.id] = true
     end
   end

@@ -17,3 +17,22 @@ for _, case in ipairs(dofile("tests/request_text.lua")) do
   if q.options[2].display_value ~= expected then failures[#failures + 1] = "option " .. name end
 end
 assert(#failures == 0, table.concat(failures, ", "))
+
+-- A stale page must not replace the current approval retained outside the window.
+local view = require("neotea.view")
+local v = { id = "thread" }
+local function command(text)
+  return { id = "cmd", ordinal = 1, threadId = v.id, type = "approval_request",
+    requestId = "request", requestKind = "command", prompt = text }
+end
+for _, changed in ipairs({ false, true }) do
+  view.snapshot(v, { latestLocalTurnOrdinal = 2, hasMoreHistory = true, historyCursor = "earlier",
+    projection = { runs = {}, runtimeRequests = { { id = "request", status = "pending" } },
+      providerThreads = {}, providerTurns = {}, visibleTurnItems = {}, turnItems = { command("current") } } })
+  if changed then
+    view.update(v, { kind = "event", event = { type = "turn-item.updated", payload = command("changed") } })
+  end
+  view.history(v, { items = { { item = command("stale") } } })
+  local approval = entries.build(v.items, v.runs, v.requests)[1]
+  assert(approval.pending and approval.detail == (changed and "changed" or "current"), "stale approval text")
+end

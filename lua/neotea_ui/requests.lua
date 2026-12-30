@@ -63,6 +63,8 @@ local function viewport(S)
   local top = view.topline
   -- A card without its own space hides the rows behind it.
   local clear = S.card_covers and layout.valid(S, "card") and top + api.nvim_win_get_height(S.win.card) + 3 or top
+  -- The minimum card width can exceed a very narrow or just-resized window.
+  if S.pad + S.text_width > api.nvim_win_get_width(win) then clear = top + height end
   return clear, top + height - 1, height, view.leftcol
 end
 
