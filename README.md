@@ -2,4 +2,177 @@
 
 # neotea
 
-Created in [T3 Code](https://t3.codes).
+A Neovim client for [T3 Code](https://t3.codes). Read threads, send messages, approve requests and review changes without leaving Neovim.
+
+![neotea with a list of threads, a conversation and an info card](assets/screenshot.png)
+
+It is plain Lua with no plugin dependencies. It opens in its own tab and leaves the rest of your Neovim alone.
+
+## Install
+
+You need Neovim 0.12, a true-colour terminal, and T3 Code running on the same machine.
+
+With [lazy.nvim](https://github.com/folke/lazy.nvim):
+
+```lua
+{ dir = "~/.t3/projects/neotea" }
+```
+
+Without a plugin manager:
+
+```lua
+vim.opt.rtp:prepend("~/.t3/projects/neotea")
+```
+
+You don't have to call `setup()`.
+
+lualine draws its winbar over neotea's title row. If you use one, turn it off there:
+
+```lua
+require("lualine").setup({ options = { disabled_filetypes = { winbar = { "neotea", "neotea-compose" } } } })
+```
+
+Run `:checkhealth neotea` if something is wrong.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `:Neotea` | Open neotea, or go to its tab |
+| `:NeoteaSend` | Put the selected lines in the message box |
+| `:NeoteaDiff` | Open the thread's changes in a diff buffer |
+
+## Keys
+
+The name in the last column is what you use to change a key. A name with a dot is T3 Code's own name for the action. A name without one is ours.
+
+| Key | What it does | Name |
+|---|---|---|
+| `Tab`, `Shift-Tab` | Next or previous area | `workspace.focusNext`, `workspace.focusPrevious` |
+| `i` | Write a message | `write` |
+| `Enter` | Send, in the message box | `send` |
+| `Ctrl-j`, `Shift-Enter` | New line in the message | `newline` |
+| `Esc` | Back to the conversation | `leave` |
+| `Enter` | Open, unfold or pick what is under the cursor | `activate` |
+| `l` | Open what is under the cursor, in the thread list | `enter` |
+| `Ctrl-c` | Stop the agent | `thread.stop` |
+| `a` | Approve a request, or send your answers | `accept` |
+| `d` | Decline a request | `decline` |
+| `]`, `[` | Next or previous thread | `thread.next`, `thread.previous` |
+| `j`, `k` | Move in the thread list | `down`, `up` |
+| `gn` | New thread | `chat.new` |
+| `x` | Settle the thread, or bring it back | `thread.settle` |
+| `gh` | Show or hide settled threads | `settled` |
+| `gp` | Load earlier messages | `earlier` |
+| `gd` | Open the thread's changes in a diff buffer | `diff.toggle` |
+| `gs` | Show or hide the thread list | `sidebar.toggle` |
+| `gc` | Show or hide the info card | `threadPanel.toggle` |
+| `?` | Show the keys | `help` |
+| `q` | Close neotea | `close` |
+
+The mouse works too: click a thread, a button, an option or a folded step. `gx` opens a web link, and nothing else.
+
+`a` and `d` only act on a request you have had on screen in full. If part of it is hidden or it has just changed, the first press shows it. When there are several requests, move the cursor to the next one before you press again.
+
+To answer a question, press `Enter` on an option. If there are several questions, press `a` when you are done.
+
+Your draft stays with its thread, and a failed send puts the text back. Drafts are lost when you quit Neovim.
+
+## Changes
+
+`gd` and `:NeoteaDiff` open the thread's patch in a new tab, in a plain buffer with `filetype=diff`. Your own diff colours, keys and plugins apply. Close it like any buffer.
+
+To give the patch to another tool, ask for it while neotea is open. This saves the patch of the newest thread:
+
+```lua
+local api = require("neotea.api")
+api.diff(api.threads()[1].id, function(err, patch)
+  if err then return vim.notify(err) end
+  vim.fn.writefile(vim.split(patch, "\n"), "/tmp/thread.patch", "b")
+end)
+```
+
+## Make it yours
+
+Pass changes to `setup()`. You only list what you change.
+
+Change a highlight. It is merged over the default. Only names that start with `Neotea` work. [highlights.lua](lua/neotea_ui/highlights.lua) lists them all, without that prefix.
+
+```lua
+require("neotea").setup({
+  ui = { highlights = { NeoteaUserBg = { bg = "#16324a" } } },
+})
+```
+
+Change a key, or turn it off with `false`.
+
+```lua
+require("neotea").setup({
+  ui = { keys = { ["chat.new"] = "gN", ["thread.settle"] = false } },
+})
+```
+
+Replace a component. This one shows a smaller info card.
+
+```lua
+require("neotea").setup({
+  ui = {
+    components = {
+      card = {
+        width = 24,
+        render = function(ctx)
+          return {
+            { { " " .. (ctx.thread and ctx.thread.branch or "no branch"), "NeoteaMuted" } },
+            { { " Show changes: " .. ctx.key("diff.toggle"), "NeoteaDim" } },
+          }
+        end,
+      },
+    },
+  },
+})
+```
+
+Two more options set sizes: `sidebar_width` (46) and `text_width` (100).
+
+### Components
+
+The components are `sidebar`, `conversation`, `composer`, `card` and `help`. Each is one file in [lua/neotea_ui/components](lua/neotea_ui/components). It returns a table with `render(ctx)`, which returns a list of rows. Fields you leave out keep their defaults.
+
+```lua
+segment = { "text", "HighlightGroup", bg = "HighlightGroup", act = action, url = "https://..." }
+row     = { segment, segment, act = action, key = "id" }
+action  = { "open", thread_id }  -- a name from actions.lua with its arguments, or a function
+```
+
+- Only the text is required in a segment.
+- `Enter` or a click runs the `act` under the cursor.
+- Rows with the same `key` belong together. The cursor stays on them when things move.
+- In a conversation, use the entry's `id` as the `key` of its rows. `a` and `d` need it to know what you have seen.
+- If a component fails, its error shows in its place.
+- Rows don't wrap. Use `wrap`, `clip`, `spread` and `box` from [draw.lua](lua/neotea_ui/draw.lua) to fit them.
+- Pass text from the server through `clean` or `line` from the same file. They remove control characters.
+
+`ctx` holds:
+
+| Field | What it is |
+|---|---|
+| `thread`, `threads`, `connection` | Data from the API in [SPEC.md](SPEC.md) |
+| `width`, `height`, `focused` | The component's window. For `help`, `height` is the most that fits |
+| `pad`, `text_width` | Left margin and width of the text column |
+| `stats` | `cpu` (0 to 1), and `memory` and `disk` as `{ used, total }` in bytes |
+| `key(name)`, `keys` | The label of one key, and the list of all keys |
+| `is_open(id, default)` | Whether a fold is open. Change it with the action `{ "fold", id, true }` |
+| `body(entry, step)` | A step's `detail` and `diff`, or `loading`, or `error`. Fetches them if needed |
+| `elapsed(entry)` | Seconds a `work` entry has taken so far |
+| `picks(entry_id, question_id)` | What is chosen so far: `chosen`, a set of option positions, and `other`, typed text |
+| `answering(request_id)` | Whether an answer is on its way to the server |
+
+Some components have more fields:
+
+- `card` and `help`: `width`.
+- `conversation`: `title(ctx)` returns the segments of the top bar.
+- `composer`: `placeholder(ctx)` returns the hint text. `layout(ctx)` returns the frame's height and where the message box sits in it.
+
+## Tests
+
+`make test` runs everything in headless Neovim. The interface tests use fake data from `tests/mock_api.lua`, so they need no server.
