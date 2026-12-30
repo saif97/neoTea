@@ -2,11 +2,18 @@
 --   package.loaded["neotea.api"] = dofile("tests/mock_api.lua")
 -- Tests read `calls`, set `fail[name] = "message"` or `slow[name] = ms`, and call emit() and stream().
 -- Like the real one: entries load a moment after watch() and unload when it moves on, threads() is a fresh sorted
--- list, a created thread shows up after its callback, and calls fail at once while offline.
+-- list, a created thread shows up after its callback, and calls fail at once while their machine is offline.
+-- It has one machine, "devbox". several() adds two more: "laptop" (offline) and "desktop" (not paired). The
+-- laptop has the same request, entry and step ids as devbox, and a project of the same name.
 local M = { calls = {}, fail = {}, slow = {}, watched = nil, delay = 20, step_details = {} }
 local listeners = {}
 local environments = { { id = "devbox", name = "devbox", status = "online" } }
 local state = environments[1]
+local more = {
+  { id = "laptop", name = "laptop", url = "http://laptop.example.ts.net:3773", status = "offline", message = "Connection refused" },
+  { id = "desktop", name = "desktop", url = "http://desktop.example.ts.net:3773", status = "offline",
+    message = "Not paired. Run t3 pair on that machine, then :NeoteaPair here" },
+}
 local now = os.time()
 
 local projects = {
@@ -21,7 +28,7 @@ local threads, stored = {}, {}
 local function thread(id, project, title, fields)
   local t = vim.tbl_extend("force", {
     id = id, project_id = projects[project].id, project = projects[project].title, title = title,
-    branch = "main", worktree = false, environment = "devbox", host = "devbox", status = "idle", settled = false, activity_at = now - 86400 * (#threads - 1),
+    branch = "main", worktree = false, environment = projects[project].environment, host = projects[project].host, status = "idle", settled = false, activity_at = now - 86400 * (#threads - 1),
     provider = "claude", model = "Opus 5.6", effort = "medium", mode = "Supervised", loaded = false, has_earlier = false, entries = {},
   }, fields or {})
   threads[#threads + 1] = t
@@ -202,6 +209,42 @@ thread("t8", 1, "Test the importer", { status = "working", entries = {
 
 threads[#threads - 2].branch = nil
 
+---------------------------------------------------------------- the api
+local function find(id)
+  for i, t in ipairs(threads) do if t.id == id then return t, i end end
+end
+
+function M.emit(event, ...)
+  for _, fn in ipairs(vim.tbl_values(listeners[event] or {})) do fn(...) end
+end
+
+-- Add the laptop and the desktop. Threads and projects of the laptop are copies of devbox ones with the same
+-- entry, request and step ids, so that nothing may be told apart by those alone.
+local function entries_of(id)
+  local t = find(id)
+  return vim.deepcopy(t.loaded and t.entries or stored[id].entries)
+end
+
+function M.several()
+  if #environments > 1 then return end
+  vim.list_extend(environments, more)
+  local first = #projects + 1
+  for i, p in ipairs({ { "laptop/p1", "recipes", "/home/me/recipes" }, { "laptop/p2", "notes", "/home/me/notes" } }) do
+    projects[first + i - 1] = { id = p[1], title = p[2], root = p[3], environment = "laptop", host = "laptop" }
+  end
+  local function copy(from, id, project, title, fields)
+    return thread(id, first + project - 1, title, vim.tbl_extend("force", { entries = entries_of(from) }, fields))
+  end
+  local t1 = copy("t1", "laptop/t1", 1, "Fix the grocery list import", { status = "working", activity_at = now - 30 })
+  stored[t1.id].entries[1].text = "the grocery list import drops the last line"
+  local t3 = copy("t3", "laptop/t3", 1, "Ship the nightly backup", { status = "needs", activity_at = now - 600 })
+  stored[t3.id].entries[#stored[t3.id].entries].detail = "make deploy-backup"
+  copy("t4", "laptop/t4", 2, "Choose how notes sync", { status = "needs", activity_at = now - 7200 })
+  thread("laptop/n1", first + 1, "Tidy the notes folders", { activity_at = now - 90000 })
+  M.emit("environments")
+  M.emit("threads")
+end
+
 local long = {}
 for i = 1, 100 do
   vim.list_extend(long, {
@@ -218,17 +261,11 @@ for i = 1, 39 do
   thread("s" .. i, i % 4 + 1, "Settled thread number " .. i, { settled = true, activity_at = now - 86400 * i })
 end
 
----------------------------------------------------------------- the api
-local function find(id)
-  for i, t in ipairs(threads) do if t.id == id then return t, i end end
-end
-
-function M.emit(event, ...)
-  for _, fn in ipairs(vim.tbl_values(listeners[event] or {})) do fn(...) end
-end
-
-function M.set_connection(status, message)
-  state.status, state.message = status, message
+-- `id` is a machine, devbox when left out.
+function M.set_connection(status, message, id)
+  local env = state
+  for _, e in ipairs(environments) do if e.id == id then env = e end end
+  env.status, env.message = status, message
   M.emit("environments")
 end
 
@@ -240,9 +277,19 @@ end
 M.step_details["t2w-step3"] = { detail = "Tests  24 passed (24)\nDone in 3.1s" }
 M.step_details["t2w-step4"] = { diff = "@@ -1 +1 @@\n-old line\n+new line" }
 
--- Record the call, then answer later: with fail[name], or whatever `work` returns.
-local function call(name, args, cb, work)
-  if state.status ~= "online" then return cb("T3 is offline") end
+-- The machine a thread or project is on.
+local function env_of(id)
+  local t = find(id)
+  local on = t and t.environment
+  for _, p in ipairs(projects) do if p.id == id then on = p.environment end end
+  for _, e in ipairs(environments) do if e.id == on then return e end end
+  return state
+end
+
+-- Record the call, then answer later: with fail[name], or whatever `work` returns. `on` is a thread or project id.
+local function call(name, args, cb, work, on)
+  local env = on and env_of(on) or state
+  if env.status ~= "online" then return cb((env.url and env.name or "T3") .. " is offline") end
   M.calls[#M.calls + 1] = { name = name, args = args }
   vim.defer_fn(function()
     if M.fail[name] then return cb(M.fail[name]) end
@@ -306,7 +353,7 @@ function M.watch(id)
 end
 
 function M.step_detail(id, step_id, cb)
-  call("step_detail", { id, step_id }, cb, function() return M.step_details[step_id] or {} end)
+  call("step_detail", { id, step_id }, cb, function() return M.step_details[step_id] or {} end, id)
 end
 
 function M.on(event, fn)
@@ -324,7 +371,7 @@ function M.load_earlier(id, cb)
     end
     t.has_earlier = false
     touch(t)
-  end)
+  end, id)
 end
 
 -- Add text to a streaming reply, starting one if needed.
@@ -372,7 +419,7 @@ function M.send(id, text, cb)
     local t = find(id)
     add_user(t, text)
     run(t)
-  end)
+  end, id)
 end
 
 function M.stop(id, cb)
@@ -382,7 +429,7 @@ function M.stop(id, cb)
     t.status = "idle"
     t.entries[#t.entries + 1] = { kind = "note", id = id .. "-stop" .. #t.entries, text = "Stopped" }
     touch(t)
-  end)
+  end, id)
 end
 
 local function settle_request(id, request_id, outcome)
@@ -399,18 +446,19 @@ local function settle_request(id, request_id, outcome)
 end
 
 function M.respond(id, request_id, decision, cb)
-  call("respond", { id, request_id, decision }, cb, function() settle_request(id, request_id, decision == "accept" and "approved" or "declined") end)
+  call("respond", { id, request_id, decision }, cb, function() settle_request(id, request_id, decision == "accept" and "approved" or "declined") end, id)
 end
 
 function M.answer(id, request_id, answers, cb)
-  call("answer", { id, request_id, answers }, cb, function() settle_request(id, request_id, "answered") end)
+  call("answer", { id, request_id, answers }, cb, function() settle_request(id, request_id, "answered") end, id)
 end
 
 function M.create(opts, cb)
   call("create", { opts }, cb, function()
     local project
     for i, p in ipairs(projects) do if p.id == opts.project_id then project = i end end
-    local id = "created" .. #threads
+    local on = projects[project].environment
+    local id = (on == "devbox" and "" or on .. "/") .. "created" .. #threads
     vim.defer_fn(function()
       local t = thread(id, project, opts.text, { activity_at = os.time() })
       add_user(t, opts.text)
@@ -420,7 +468,7 @@ function M.create(opts, cb)
       vim.defer_fn(function() run(t) end, 2 * M.delay)
     end, 2 * M.delay)
     return id
-  end)
+  end, opts.project_id)
 end
 
 function M.settle(id, settled, cb)
@@ -428,7 +476,7 @@ function M.settle(id, settled, cb)
     local t = find(id)
     t.settled = settled
     touch(t)
-  end)
+  end, id)
 end
 
 M.patch = [[
@@ -449,6 +497,6 @@ index 0000000..3333333
 @@ -0,0 +1 @@
 +Hello
 ]]
-function M.diff(id, cb) call("diff", { id }, cb, function() return find(id).changes and M.patch or "" end) end
+function M.diff(id, cb) call("diff", { id }, cb, function() return find(id).changes and M.patch or "" end, id) end
 
 return M
