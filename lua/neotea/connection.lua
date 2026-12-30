@@ -1,3 +1,5 @@
+-- One machine's connection to T3: token, identity check, pairing, requests, streams, reconnecting. T3's own API: HTTP
+-- snapshots plus Effect RPC over the /ws WebSocket. See packages/contracts in the T3 source.
 local http, ws, entries = require("neotea.http"), require("neotea.ws"), require("neotea.entries")
 local uv = vim.uv
 local M = {}

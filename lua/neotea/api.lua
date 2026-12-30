@@ -1,3 +1,94 @@
+-- The contract between the core and the interface, and what a config may call. Callbacks and events run on the main loop.
+-- In `cb(err, result)`, `err` is a string fit to show the user, or nil.
+--
+-- Thread and project ids are opaque and unique across machines. Every call finds its machine from the id, and there is
+-- no default one. Request, entry and step ids are T3's own: they are unique within a thread only.
+--
+-- Threads of a machine that goes offline stay in the list as they last were. Calls on them fail at once with
+-- "<name> is offline".
+--
+--   Environment = {
+--     id,          -- opaque; the same as Thread.environment
+--     name, url,   -- from setup(); no url means this machine, which needs no pairing
+--     status,      -- "connecting"|"online"|"offline"|"unpaired"; unpaired = only a new :NeoteaPair helps (never paired, expired,
+--                  -- revoked, or another server answers at that address)
+--     message,     -- why it is offline or unpaired, fit to show
+--     expires_at,  -- epoch seconds when a paired machine must be paired again
+--   }
+--
+--   Thread = {
+--     id, title, project_id, project,          -- project = title
+--     branch, worktree,                        -- string?, boolean
+--     environment, host,                       -- the environment's id and its name
+--     status,       -- "working"|"needs"|"failed"|"done"|"idle"; done = finished and not yet visited
+--     settled,      -- boolean
+--     activity_at,  -- epoch seconds
+--     model, effort, mode,                     -- display strings: "Opus 5.6", "medium", "Supervised"
+--     provider,                                -- "claude"|"codex"|"cursor"|"other"
+--     pr,           -- number?
+--     context,      -- { used, max }?          (only while watched)
+--     changes,      -- { added, removed }?     (when known) by this thread's own turns; see api.changes for the folder
+--     parent,       -- id?: the thread that started this one, for a subagent
+--     subagents,    -- { key, id, title, running, at }[], running ones first, then newest. at = started, or ended. No id if its
+--                   -- thread is gone. (only while watched)
+--     loaded,       -- boolean: entries are present
+--     has_earlier,  -- boolean
+--     active_run, active_status, -- id and status of the latest active, non-queued run in the thread stream, if any
+--     queue_held,   -- true if any queued run is paused, including hidden runs
+--     suggestion,   -- string?: the message T3 suggests next, for the latest run once it completed (only while watched)
+--     queue,        -- QueueItem[] sorted by position then ordinal, nil when unwatched or disconnected
+--     entries,      -- Entry[], oldest first
+--   }
+--
+--   QueueItem = {
+--     id, message, updated, -- run id, user message id, message updatedAt (if present)
+--     text, held,           -- cleaned text, whether this run is paused
+--     position, ordinal,    -- queue position (defaults to run ordinal), run ordinal
+--     editable,             -- complete text unchanged by cleaning, no extra context
+--     own_turn,             -- fresh context or an output schema requires a separate turn
+--   }
+--
+--   Entry =
+--       { kind = "user", id, text, at, attachments = { name, size, kind }[] }
+--     | { kind = "assistant", id, text, at, streaming }
+--     | { kind = "work", id, running, seconds, steps = Step[] }
+--     | { kind = "approval", id, request_id, title, detail, notes, escapes, command, pending, outcome }
+--         -- notes: optional lines for the app, reason, full access override and option warnings.
+--         -- command: detail is a shell command. outcome: "approved"|"declined"|"closed", nil while pending
+--     | { kind = "question", id, request_id, questions, pending, outcome }
+--         -- questions: { id, header, text, options = { label, description, value, display_value, escapes }[], escapes, multiple, required, custom, minimum, maximum, answer }[]
+--         -- value: opaque, sent back by api.answer. display_value: escaped when different from label. outcome: "answered"|"closed", nil while pending
+--     | { kind = "error", id, title, text }
+--     | { kind = "note", id, text }            -- "Context compacted (189K → 9.8K)", "Stopped"
+--
+--   -- On approvals, questions and options, escapes optionally maps each field name to
+--   -- { first, last }[] of generated escapes, in 1-based inclusive bytes of the displayed string.
+--
+--   Step = { id, kind = "command"|"edit"|"read"|"search"|"tool"|"thinking"|"text", label, status, detail, diff, deferred }
+--     -- status: T3's own, "pending"|"running"|"waiting"|"completed"|"failed"|"cancelled"|"interrupted"
+--     -- deferred: T3 left the body out of the snapshot. Fetch it with api.step_detail when the step is unfolded.
+--
+-- A finished run shows as in T3's web client: the user's message, one folded `work` entry, the final reply. Text written
+-- midway goes in the fold as a `text` step. A running run shows its text and steps in order. Ids are stable across
+-- updates, so that folds can be keyed on them. Unknown item types become a `tool` step or are skipped.
+--
+--   Attachment = {
+--     id, name, size, kind,   -- kind = "image"|"file"
+--     path, host, environment,
+--     state,                  -- "reading"|"uploading"|"ready"|"failed"
+--     progress,               -- 0 to 1
+--     error,                  -- why it failed, fit to show
+--   }
+--
+--   Options = {
+--     models,   -- { id, name, provider, kind, short, legacy, current }[]: ready providers that are on, no hidden models, in T3's order
+--     efforts,  -- { id, name, current }[], or nil: the levels the model in effect really has, without prompt-injected ones
+--     modes,    -- { id, name, description, unsafe, current }[]: what the provider supports, the safest first. unsafe = full access
+--     model,    -- the model in effect, shaped like models[]: the thread's own, or the draft's, or T3's default
+--   }
+--
+-- `current` marks what is really in effect: for a thread, what it has; for a new thread, only what its draft was given.
+-- So T3's default mode is never presented as a pick.
 local attachments = require("neotea.attachments")
 local cache = require("neotea.cache")
 local config = require("neotea.config")
@@ -15,6 +106,8 @@ local environments, stores, source = {}, {}, nil
 local watched, current
 local started = false
 
+-- Events: "environments" (), "threads" (), "thread" (id) and "attachment" (attachment), when its state or progress
+-- changed. Returns a function that unsubscribes.
 function M.on(event, fn)
   listeners[event][fn] = true
   return function() listeners[event][fn] = nil end
@@ -41,11 +134,14 @@ local function online(id)
   return env, own
 end
 
+-- Thread or nil. Also finds subagents' threads.
 function M.thread(id)
   local env, own = route(id)
   return env and env.store:get(own)
 end
+-- Thread[] of all machines, newest activity first. No subagent, archived or deleted threads.
 function M.threads() return threads.list(stores) end
+-- { id, title, root, environment, host }[] of all machines, by title.
 function M.projects() return threads.projects(stores) end
 
 local function random_id()
@@ -71,10 +167,11 @@ end
 local function close_view(keep)
   local old = current
   current = nil
+  if old and old.unsuggest then old.unsuggest() end
   if old and old.cancel then old.cancel() end
   if old and old.changed and old.server and old.sequence then cache.save(old.server, old.id, view.save(old)) end
   local thread = M.thread(watched)
-  if thread then thread.queue = nil end
+  if thread then thread.queue, thread.suggestion = nil, nil end
   if thread and not keep then
     thread.context, thread.subagents, thread.loaded, thread.has_earlier, thread.entries = nil, nil, false, false, {}
   end
@@ -129,7 +226,7 @@ local function subscribe()
     drop()
     v.failed = true
     local now = env.store:get(v.id)
-    now.queue = nil
+    now.queue, now.suggestion = nil, nil
     -- Below what is shown, which may be old.
     now.entries = vim.tbl_filter(function(e) return e.id ~= "load" end, now.entries)
     table.insert(now.entries, { kind = "error", id = "load", text = message,
@@ -138,6 +235,17 @@ local function subscribe()
   end
   visit(v.public, true)
   local session = env.session
+  -- Null takes the last one back. Without this stream there is just no suggestion, so an error is no news.
+  v.unsuggest = session.rpc("orchestration.subscribePromptSuggestion", { threadId = v.id }, function(_, suggestion)
+    if current ~= v or v.failed then return end
+    v.suggestion = suggestion
+    local now = env.store:get(v.id)
+    if not now or not v.index then return end -- not loaded yet: build() adds it
+    local text = view.suggestion(v)
+    if text == now.suggestion then return end
+    now.suggestion = text
+    emit("thread", v.public)
+  end, true)
   local load
   local function follow(resumed)
     v.cancel = session.rpc("orchestration.subscribeThread", {
@@ -197,7 +305,11 @@ end
 
 ---------------------------------------------------------------- attachments
 -- Files of this Neovim for a message on one machine, `environment`. Whoever holds one lists it again when it asks for
--- more or sends. An upload goes only to its own machine. `state` is "reading", "uploading", "ready" or "failed".
+-- more or sends. An upload goes only to its own machine.
+-- The order is that of T3's web client: attachments.createUploadUrl, a POST of the bytes to the signed address (which takes
+-- no token), at send assets.createUrl to see that T3 still has it, then the message. The send claims the uploads for the
+-- thread. attachments.delete follows, which does nothing to a claimed one.
+-- `state` is "reading", "uploading", "ready" or "failed".
 local held = {} -- every attachment not yet sent or removed, so that none is left on a server
 local UPLOAD = "^/api/attachments/upload/[%w%._-]+$"
 
@@ -482,6 +594,7 @@ local function configure()
   end
 end
 
+-- Environment[] in the order of setup().
 function M.environments()
   configure()
   return vim.tbl_map(function(env)
@@ -489,14 +602,17 @@ function M.environments()
   end, environments)
 end
 
+-- Whether start() ran and shutdown() has not.
 function M.started() return started end
 
+-- Connect. Safe to call twice.
 function M.start()
   started = true
   configure()
   for _, env in ipairs(environments) do env.link.start() end
 end
 
+-- Close sockets, timers and jobs.
 function M.shutdown()
   -- Nothing here outlives Neovim, so what is on a machine for it is deleted, while the sockets are still open.
   for a in pairs(held) do M.detach(a) end
@@ -505,6 +621,7 @@ function M.shutdown()
   emit("environments")
 end
 
+-- Keep this thread's entries live. Replaces the previous watch; nil stops.
 function M.watch(id)
   configure()
   if watched == id and (not current or not current.failed) then return end
@@ -523,6 +640,7 @@ function M.refresh()
   end
 end
 
+-- Trade a link from `t3 pair` for a token, then connect.
 function M.pair(environment_id, link, cb)
   configure()
   local env = route(environment_id .. "/pair")
@@ -583,9 +701,11 @@ local function message(id, text, queued, cb, list)
   end)
 end
 
+-- Start a turn, or steer the running one. queue() leaves the message for after it, on an existing thread.
 function M.send(id, text, cb, list) message(id, text, false, cb, list) end
 function M.queue(id, text, cb, list) message(id, text, true, cb, list) end
 
+-- `run` is the id of a queue item. "edit" takes the new text, "steer" the id of the active run, "start" and "cancel" nil.
 function M.queued(id, run, action, text, cb)
   if action == "edit" then
     if not text:find("%S") or not utf8:match(text) then return cb("Invalid queued message") end
@@ -607,10 +727,12 @@ function M.settle(id, settled, cb)
   else dispatch(id, "thread.unsettle", { reason = "user" }, cb) end
 end
 
+-- `decision` is "accept" or "decline".
 function M.respond(id, request_id, decision, cb)
   dispatch(id, "runtime-request.respond", { requestId = request_id, decision = decision }, cb)
 end
 
+-- `answers` maps a question's id to an option's value or typed text, or to a list of them.
 function M.answer(id, request_id, answers, cb)
   for _, answer in pairs(answers) do
     for _, text in ipairs(type(answer) == "table" and answer or { answer }) do
@@ -645,6 +767,7 @@ local function completion_target(id)
   return env, cwd, instance, project_id
 end
 
+-- `id` and `choice` are as for options(). `prefix` is "@", "/" or "$", and `query` leaves it out. Returns { word, menu? }[].
 -- The paths and provider catalog belong to this thread's machine, even for a local Neovim.
 function M.complete(id, choice, prefix, query, cb)
   local env, cwd, provider, project_id = completion_target(id)
@@ -710,10 +833,7 @@ end
 
 -- What may be chosen on the machine of a thread, or of a project for a thread not created yet. `choice` is what the
 -- draft of that new thread holds: { model, effort, mode }, as handed out here. Ids are opaque and go to choose() and create().
--- models[] = { id, name, provider, kind, short, legacy, current }
--- efforts[] = { id, name, current }      -- nil when the model in effect has none
--- modes[]   = { id, name, description, unsafe, current }
--- model     = the model in effect, shaped like models[]
+-- The result is Options, above.
 function M.options(id, choice, cb)
   local env, row, project_id = target(id)
   if not env then return cb(project_id) end
@@ -790,6 +910,7 @@ end
 
 -- `opts.model`, `opts.effort` and `opts.mode` are ids from options(). With none, T3's defaults are used.
 -- `opts.attachments` go with the first message, as for send().
+-- What the machine does not offer is refused before anything is sent. The result is the new thread's id.
 function M.create(opts, cb)
   if not utf8:match(opts.text) then return cb("Message is not valid UTF-8") end
   local env, project_id, offline = online(opts.project_id)
@@ -805,6 +926,7 @@ function M.create(opts, cb)
   end)
 end
 
+-- { detail, diff } of a step with `deferred`.
 function M.step_detail(id, step_id, cb)
   local env, own, offline = online(id)
   if not env then return cb(offline) end
@@ -819,6 +941,7 @@ function M.step_detail(id, step_id, cb)
   end)
 end
 
+-- Unified patch text for the whole thread.
 function M.diff(id, cb)
   local env, own, offline = online(id)
   if not env then return cb(offline) end

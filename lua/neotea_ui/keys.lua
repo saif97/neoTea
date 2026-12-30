@@ -1,6 +1,7 @@
+-- Every action, its default keys and where they apply.
 local M = {}
 
--- The rules for a default key are in SPEC.md, under Keys.
+-- The rules for a default key are in CODING_STANDARDS.md, under Keys.
 -- A name with a dot is T3's own, from its keybindings.ts. The others are ours.
 -- action, default keys, description, areas (s = threads, c = conversation, i = message box, a = attachments), modes
 local list = {
@@ -9,6 +10,7 @@ local list = {
   { "write", "i", "write a message", "sca" },
   { "send", "<CR>", "send the message", "i", { "n", "i" } },
   { "complete", "<C-Space>", "complete @files, /commands or $skills", "i", "i" },
+  { "suggestion", "<Tab>", "use the suggested message", "i", "i" },
   { "queue", "<C-s>", "queue for the next turn", "i", { "n", "i" } },
   { "queued", "<localleader>q", "edit, send or remove a queued message", "sci" },
   { "pasteImage", "<localleader>y", "attach the image on the clipboard", "scia" },
@@ -100,7 +102,10 @@ function M.map(buf, area, user, ui)
   for _, item in ipairs(list) do
     if item[4]:find(area) then
       for _, lhs in ipairs(lhs_of(item, user)) do
-        map(item[5] or "n", lhs, function() ui.key(buf, item[1]) end, { desc = "neotea: " .. item[3] })
+        map(item[5] or "n", lhs, function()
+          -- An action that returns false had no use for the key, so it does what it does in Neovim.
+          if ui.key(buf, item[1]) == false then vim.api.nvim_feedkeys(vim.keycode(lhs), "n", false) end
+        end, { desc = "neotea: " .. item[3] })
       end
     end
   end

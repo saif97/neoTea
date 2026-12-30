@@ -114,6 +114,8 @@ Message box ~
 
 Enter            send
                  Send the message
+Tab              suggestion
+                 Use the suggested message, in insert mode
 Ctrl-Space       complete
                  Complete @files, /commands or $skills
 Ctrl-s           queue

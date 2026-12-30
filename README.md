@@ -63,6 +63,8 @@ neotea has no TLS. It only connects to this machine and to Tailscale addresses, 
 
 The thread list shows the threads of every machine, newest first. Each thread names its machine.
 
+Working threads fold away above the settled ones. One that finishes, fails or needs you comes back to the list.
+
 Press `<localleader>M` to show one machine or all. Your own picker opens, because neotea uses `vim.ui.select`. The name of the shown machine stands beside `neotea` at the top of the list. The choice stays until you close neotea.
 
 `<localleader>M` also says which machines are not online, and why: the error, or the command to pair, such as `:NeoteaPair desktop`. When the open thread's machine is not online, the frame of the message box says so.
@@ -112,6 +114,7 @@ The name in the last column is what you use to change a key. A name with a dot i
 | `Tab`, `Shift-Tab` | Next or previous area | `workspace.focusNext`, `workspace.focusPrevious` |
 | `i` | Write a message | `write` |
 | `Enter` | Send, or accept a completion while the menu is open | `send` |
+| `Tab` | In insert mode with an empty message box: use the message T3 suggests | `suggestion` |
 | `Ctrl-s` | Queue the message for the next turn | `queue` |
 | `<localleader>q` | Edit, send or remove a queued message | `queued` |
 | `<localleader>y` | Attach the image on the clipboard | `pasteImage` |
@@ -153,6 +156,12 @@ The mouse works too: click a thread, a button, an option or a folded step. `gx` 
 To answer a question, press `Enter` on an option. If there are several questions, press `a` when you are done.
 
 Your draft and its attachments stay with their thread, and a failed send puts the text back. Drafts are lost when you quit Neovim.
+
+## Suggested messages
+
+After a turn, the empty message box shows the message T3 thinks you will send next. `Tab` puts it in the box, where you can edit it. Nothing is sent until you press `Enter`. To ignore it, just type.
+
+T3 makes these for providers that support it. Turn them off in T3's settings, under **Suggest next prompt**.
 
 ## Queued messages
 
@@ -285,13 +294,14 @@ action  = { "open", thread_id }  -- a name from actions.lua with its arguments, 
 
 | Field | What it is |
 |---|---|
-| `thread`, `threads` | Data from the API in [SPEC.md](SPEC.md). `threads` are the ones in the list: all, or those of one machine or project |
+| `thread`, `threads` | Data in the shapes at the top of [api.lua](lua/neotea/api.lua). `threads` are the ones in the list: all, or those of one machine or project |
 | `sections` | The same threads in three lists: `active`, `working` and `settled` |
 | `show_working`, `show_settled` | Whether each fold is open |
 | `machines`, `machine`, `several` | The API's machines. A `status` other than `online` is `connecting`, `offline` or `unpaired`. The one shown in the list, or nil for all. Whether there are several |
 | `project` | The project shown in the list, or nil for all |
 | `live(thread)` | False for a thread on a machine that is not online, when there are several. What you know of it is old |
 | `down(thread)` | The machine that is not online in that case, or nil |
+| `suggestion` | The message T3 suggests next, or nil. Only while the message box is empty |
 | `connection` | The open thread's environment, or the best connected one |
 | `width`, `height`, `focused` | The component's window. For `help`, `height` is the most that fits |
 | `pad`, `text_width` | Left margin and width of the text column |

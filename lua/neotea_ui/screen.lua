@@ -150,6 +150,13 @@ local function connection(thread)
   return best
 end
 
+-- The message T3 suggests next, while the message box is empty and nothing is on its way.
+function M.suggestion(S)
+  local t = layout.is_empty(S.buf.input) and M.thread(S)
+  if not t or t.status == "working" or not M.live(t) then return end
+  return not requests.busy("send:" .. t.id) and t.suggestion or nil
+end
+
 local function context(S, name, extra)
   local win, thread, threads = S.win[name], M.thread(S), M.threads(S)
   local machines = M.machines()
@@ -171,7 +178,7 @@ local function context(S, name, extra)
     pad = S.pad, text_width = S.text_width, compact = S.compact,
     focused = win == api.nvim_get_current_win(), hover = S.hover, show_working = S.show_working, show_settled = S.show_settled,
     draft_empty = layout.is_empty(S.buf.input), cache = S.cache, strip = S.strip,
-    attachments = drafts.attachments(S.id or ""),
+    attachments = drafts.attachments(S.id or ""), suggestion = M.suggestion(S),
     stats = known.machine or {}, limits = known.limits or {}, changes = known.changes or thread and thread.changes,
     parent = thread and thread.parent and server.thread(thread.parent),
     picks = function(entry, question) return M.picks(S, entry, question) end,
