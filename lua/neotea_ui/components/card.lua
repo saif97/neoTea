@@ -36,7 +36,7 @@ function M.render(ctx)
     if t.host then
       local state
       for _, m in ipairs(ctx.several and ctx.machines or {}) do
-        if m.id == t.environment and m.state ~= "online" then state = format.machine_states[m.state] end
+        if m.id == t.environment and m.status ~= "online" then state = format.machine_states[m.status] end
       end
       line({ { "▤  ", "NeoteaMuted" }, { draw.line(t.host), "NeoteaText" } }, state and { { state, "NeoteaAmber" } })
     end

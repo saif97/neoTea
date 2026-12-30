@@ -81,17 +81,9 @@ function M.retry(S, step_id)
 end
 
 ---------------------------------------------------------------- machines
--- "online", "connecting", "offline" or "unpaired". Both messages that ask for a pairing name :NeoteaPair.
-function M.state(env)
-  if env.status == "offline" and env.url and (env.message or ""):find(":NeoteaPair", 1, true) then return "unpaired" end
-  return env.status
-end
-
 function M.several() return #server.environments() > 1 end
 
-function M.machines()
-  return vim.tbl_map(function(env) return vim.tbl_extend("force", env, { state = M.state(env) }) end, server.environments())
-end
+function M.machines() return server.environments() end
 
 -- The machine a thread is on, if it is not online.
 function M.down(thread)

@@ -59,7 +59,7 @@ function M.selection(lines, filetype, path, first_line)
   return table.concat(vim.list_extend(out, { fence, "" }), "\n")
 end
 
--- What a machine that is not online is called, as screen.state() names its state.
+-- What a machine that is not online is called, by its status.
 M.machine_states = { connecting = "connecting", offline = "offline", unpaired = "not paired" }
 
 -- The mark of the provider that runs a thread.

@@ -196,7 +196,7 @@ action  = { "open", thread_id }  -- a name from actions.lua with its arguments, 
 | Field | What it is |
 |---|---|
 | `thread`, `threads` | Data from the API in [SPEC.md](SPEC.md). `threads` are the ones in the list: all, or one machine's |
-| `machines`, `machine`, `several` | The API's machines, each with a `state` of `online`, `connecting`, `offline` or `unpaired`. The one shown in the list, or nil for all. Whether there are several |
+| `machines`, `machine`, `several` | The API's machines. A `status` other than `online` is `connecting`, `offline` or `unpaired`. The one shown in the list, or nil for all. Whether there are several |
 | `live(thread)` | False for a thread on a machine that is not online, when there are several. What you know of it is old |
 | `connection` | The open thread's environment, or the best connected one |
 | `width`, `height`, `focused` | The component's window. For `help`, `height` is the most that fits |

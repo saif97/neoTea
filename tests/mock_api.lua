@@ -11,7 +11,7 @@ local environments = { { id = "devbox", name = "devbox", status = "online" } }
 local state = environments[1]
 local more = {
   { id = "laptop", name = "laptop", url = "http://laptop.example.ts.net:3773", status = "offline", message = "Connection refused" },
-  { id = "desktop", name = "desktop", url = "http://desktop.example.ts.net:3773", status = "offline",
+  { id = "desktop", name = "desktop", url = "http://desktop.example.ts.net:3773", status = "unpaired",
     message = "Not paired. Run t3 pair on that machine, then :NeoteaPair here" },
 }
 local now = os.time()

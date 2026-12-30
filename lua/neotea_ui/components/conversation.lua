@@ -221,7 +221,7 @@ local function hint(ctx)
   if t and t.starting or ctx.creating then return "Starting…" end
   if ctx.missing then return "This thread is gone. Pick another one, but copy your draft first if you need it." end
   if t and t.new then return "New thread in " .. draw.line(t.project) end
-  if connection.status == "offline" then return "Offline. " .. draw.line(connection.message) end
+  if connection.status == "offline" or connection.status == "unpaired" then return "Offline. " .. draw.line(connection.message) end
   if t then return t.loaded and "No messages yet." or "Loading…" end
   if connection.status == "connecting" then return "Connecting…" end
   return "No threads yet. Press " .. ctx.key("chat.new") .. " to start one."
@@ -259,13 +259,13 @@ end
 local function machines(ctx)
   local t, right, others, trouble = ctx.thread, {}, {}, false
   for _, m in ipairs(ctx.machines) do
-    local down = m.state ~= "online"
+    local down = m.status ~= "online"
     trouble = trouble or down
     if t and m.id == t.environment then
-      local text = "▤ " .. draw.line(m.name) .. (down and " " .. format.machine_states[m.state] or "")
+      local text = "▤ " .. draw.line(m.name) .. (down and " " .. format.machine_states[m.status] or "")
       right[1] = { text .. "  ", down and "NeoteaAmber" or "NeoteaMuted" }
     elseif down then
-      others[#others + 1] = draw.line(m.name) .. " " .. format.machine_states[m.state]
+      others[#others + 1] = draw.line(m.name) .. " " .. format.machine_states[m.status]
     end
   end
   if #others > 0 then
