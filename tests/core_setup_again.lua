@@ -84,6 +84,17 @@ wait("paired", function() return paired == "yes" and online("a")() end)
 vim.wait(100)
 assert(not stale and text() ~= "text a" and api.thread(A .. "/t").title == "On b")
 
+-- setup() changes the list while a machine is being paired, and it is still listed: it comes online.
+home.code, home.status = "CODE", {}
+vim.fn.delete(dir .. "/neotea/" .. "a.json")
+paired = nil
+api.pair(A, "http://x/pair#token=CODE", function(err) paired = err or "yes" end)
+use({ "a", a }, { "c", home })
+api.environments()
+wait("paired in a changed list", function() return paired end)
+assert(paired == "yes", paired)
+wait("a is online", online("a"))
+
 -- setup() drops a machine while it is being paired: it must not connect.
 home.code, home.status = "CODE", {}
 paired = nil

@@ -220,12 +220,18 @@ function M.pair(environment_id, link, cb)
   if not env then return cb("There is no such environment") end
   connection.pair(env, link, function(err)
     if err then return cb(err) end
-    -- setup() may have dropped it since.
-    if not vim.list_contains(environments, env) then return cb("This machine is no longer in setup()") end
-    env.link.stop()
-    env.session = nil
-    if current and current.env == env then close_view(true) end
-    env.link.start()
+    -- setup() may have run since. The machine is the same if it still has this id and address, even as another table.
+    configure()
+    local now
+    for _, e in ipairs(environments) do
+      if e.id == env.id and e.url == env.url then now = e end
+    end
+    if not now then return cb("This machine is no longer in setup()") end
+    now.expires_at = env.expires_at or now.expires_at
+    now.link.stop()
+    now.session = nil
+    if current and current.env == now then close_view(true) end
+    now.link.start()
     cb()
   end)
 end
