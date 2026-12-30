@@ -109,6 +109,8 @@ local function apply(S, composer)
   local side = S.want_side
   if side == nil then side = M.wide() end
   local side_width = math.min(S.config.sidebar_width, vim.o.columns - 30)
+  -- A narrow terminal has no room for it.
+  if side_width < 10 then side = false end
   ensure(S, "sidebar", side, { split = "left", win = -1, width = side_width }, { winfixwidth = true })
   if side then api.nvim_win_set_width(S.win.sidebar, side_width) end
 
