@@ -39,6 +39,8 @@ Essential for daily use, and it changes the core, so it comes before other featu
 
 Pin, snooze, rename and archive threads. Side chats and subagents. Search inside messages. Images in the terminal.
 
+**Pairing that renews itself.** Today a paired machine has to be paired again every 30 days. T3 renews only sessions bound to a signing key (DPoP, ES256 on P-256). Sign with the system's OpenSSL through LuaJIT's FFI: a trial with `libcrypto.so.3` signed and verified in about 1 ms. Don't write any cryptography ourselves. Without a usable OpenSSL, as on a stock macOS, keep the 30 days. A wrong FFI call can crash Neovim, so this needs a careful review.
+
 ## Left to the web app
 
 Settings, provider sign-in, HTML renders, MCP apps, browser and device previews, voice, usage charts, and workflow and schedule editors. A key to open the current thread in the browser covers these.
