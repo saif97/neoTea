@@ -75,6 +75,14 @@ function M.update(v, msg)
   if t == "turn-item.updated" and r.id then
     local i = v.index[r.id]
     local ordinal, known = r.ordinal, i ~= nil
+    local old = i and v.items[i]
+    if old and old.type == "reasoning" and r.type == "reasoning" and r.textOmitted and not old.textOmitted
+      and type(old.text) == "string" and type(r.text) == "string" and #old.text > #r.text then
+      local function collapse(text) return vim.trim((text:gsub("%s+", " "))) end
+      if vim.startswith(collapse(old.text), collapse((r.text:gsub("…$", "")))) then
+        r = vim.tbl_extend("force", r, { text = old.text })
+      end
+    end
     if i and type(ordinal) == "number" and ordinal ~= v.items[i].ordinal then
       table.remove(v.items, i)
       for j = i, #v.items do v.index[v.items[j].id] = j end
@@ -86,7 +94,7 @@ function M.update(v, msg)
         if not known and ordinal <= v.ordinal and not entries.active[(v.runs[r.runId] or {}).status] then
           local loaded = false
           for _, item in ipairs(v.items) do
-            if r.runId and item.runId == r.runId then loaded = true; break end
+            if r.runId and item.runId == r.runId and (item.ordinal or 0) <= ordinal then loaded = true; break end
           end
           if not loaded then return end
         end

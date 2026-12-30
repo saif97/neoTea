@@ -131,6 +131,7 @@ function M.step(item)
     local cmd = item.input:match("^%s*(%S+)")
     kind = ({ cat = "read", head = "read", tail = "read", rg = "search", grep = "search", find = "search" })[cmd] or "command"
     label = item.description or item.input:match("^[^\r\n]*")
+    if label == "" and item.status == "running" then label = "Running command" end
     detail = item.input .. (item.output and "\n\n" .. item.output or "")
   elseif t == "file_change" then
     kind, label, detail = "edit", item.fileName, item.newStr
@@ -149,7 +150,8 @@ function M.step(item)
   elseif t == "subagent" then
     label, detail = label or "Subagent", item.result or item.progress or item.prompt
   end
-  local deferred = item.outputOmitted == true or
+  local deferred = item.outputOmitted == true or item.textOmitted == true or
+    item.promptOmitted == true or item.resultOmitted == true or
     (t == "file_change" and item.status == "completed" and not item.diffStr and not item.newStr)
   return { id = item.id, deferred = deferred, kind = kind, label = clean(label or t),
     status = clean(item.status), detail = clean(detail),
@@ -229,6 +231,10 @@ local function retained_replies(items, requests)
       local turn = state[r] or {}
       state[r] = turn
       if item.type == "run_interrupt_request" and item.status ~= "cancelled" then stops[r] = true end
+      if item.type == "compaction" then turn.compacted = true end
+      if item.type == "user_message" and item.text == "/compact" and not (type(item.attachments) == "table" and item.attachments[1]) then
+        turn.compact = item.id
+      end
       if item.type == "assistant_message" then
         sign_off(turn, item)
         if turn.candidate then keep[turn.candidate] = true end
@@ -266,25 +272,30 @@ local function retained_replies(items, requests)
       end
     end
   end
-  for _, turn in pairs(state) do
+  local compact = {}
+  for id, turn in pairs(state) do
+    if turn.compact and turn.compacted then compact[id] = turn.compact end
     if turn.final then keep[turn.final] = true end
     if turn.retain then keep[turn.retain] = true end
   end
-  return keep, stops, answered
+  return keep, stops, answered, compact
 end
 
 function M.build(items, runs, requests, provider, attempts)
   local entries, folds, starts, split = {}, {}, {}, {}
   local now = os.time()
-  local keep, stops, answered = retained_replies(items, requests)
+  local keep, stops, answered, compact = retained_replies(items, requests)
+  local previous_compaction
   local function append(item)
     local t, id, run_id = item.type, item.id, item.runId
     if t == "user_message" and answered[item.messageId] then return end
+    if compact[run_id] and (compact[run_id] == id or t == "run_interrupt_result") then return end
     local run = runs[run_id] or missing_run
     if not visible(item, run, attempts, stops) then return end
     local running = active[run.status] == true
     if run_id and steer(item) then split[run_id] = true end
     local entry
+    if t ~= "compaction" then previous_compaction = nil end
     if t == "user_message" or (t == "assistant_message" and (running or not run_id or keep[id] or item.delivery == "async")) then
       entry = messages[item]
       if not entry then
@@ -294,12 +305,19 @@ function M.build(items, runs, requests, provider, attempts)
         else entry.streaming = item.streaming == true end
         messages[item] = entry
       end
+      if t == "assistant_message" and folds[run_id] and not running and not run.completedAt and starts[run_id] > 0 then
+        local work = folds[run_id]
+        work.seconds = math.max(work.seconds, M.epoch(item.completedAt) - starts[run_id])
+      end
     elseif t == "approval_request" or t == "user_input_request" then
       entry = card(item, requests[item.requestId], provider)
     elseif t == "error" then
       entry = { kind = "error", id = id, title = clean(item.title or "Error"), text = clean(item.failure.message) }
     elseif t == "compaction" then
-      local text = "Context compacted"
+      if run_id and previous_compaction == run_id and item.status ~= "failed" then table.remove(entries) end
+      previous_compaction = item.status ~= "failed" and run_id or nil
+      local text = ({ running = "Compacting context", failed = "Compaction failed",
+        interrupted = "Compaction stopped", cancelled = "Compaction stopped" })[item.status] or "Context compacted"
       if item.beforeTokenCount and item.afterTokenCount then
         text = text .. " (" .. count(item.beforeTokenCount) .. " → " .. count(item.afterTokenCount) .. ")"
       end
