@@ -1,3 +1,4 @@
+-- T3 thread rows to one store per machine, and the merged list. No I/O.
 local entries = require("neotea.entries")
 local clean = entries.clean
 local models = require("neotea.models")
@@ -146,6 +147,7 @@ local function shape(self, r, old)
     activity_at = activity(r), model = models.name(selection.model), effort = clean(effort),
     mode = models.mode_name(r.runtimeMode), context = old.context, changes = old.changes, subagents = old.subagents,
     queue = old.queue, active_run = old.active_run, active_status = old.active_status, queue_held = old.queue_held,
+    suggestion = old.suggestion,
     loaded = old.loaded or false, has_earlier = old.has_earlier or false, entries = old.entries or {},
   }
 end
