@@ -80,6 +80,7 @@ With one machine, none of this shows.
 | `:Neotea` | Open neotea, or go to its tab |
 | `:NeoteaSend` | Put the selected lines in the message box |
 | `:NeoteaDiff` | Open the thread's changes in a diff buffer |
+| `:NeoteaFind` | Find a thread in all machines, opening neotea first |
 | `:NeoteaPair` | Pair with another machine from `setup()` |
 
 ## Keys
@@ -101,6 +102,7 @@ The name in the last column is what you use to change a key. A name with a dot i
 | `]`, `[` | Next or previous thread | `thread.next`, `thread.previous` |
 | `j`, `k` | Move in the thread list | `down`, `up` |
 | `gn` | New thread | `chat.new` |
+| `/`, `g/` | Find a thread in your own picker: all machines, settled ones last. `/` only in the thread list; `g/` everywhere | `find` |
 | `gm` | Show the threads of one machine, or of all | `machine` |
 | `x` | Settle the thread, or bring it back | `thread.settle` |
 | `gh` | Show or hide settled threads | `settled` |

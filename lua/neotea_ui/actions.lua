@@ -168,6 +168,8 @@ function A.machine(ui)
   end)
 end
 
+function A.find(ui) require("neotea_ui.find")(ui) end
+
 A["chat.new"] = function(ui)
   local S, all = ui.state, server.projects()
   local several, only, up, projects = screen.several(), screen.only(S), {}, {}

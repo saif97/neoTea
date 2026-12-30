@@ -9,6 +9,7 @@ local function ready(fn)
 end
 command("Neotea", function() ready(function() require("neotea_ui").open() end) end, {})
 command("NeoteaDiff", function() ready(function() require("neotea_ui").diff() end) end, {})
+command("NeoteaFind", function() ready(function() require("neotea_ui").find() end) end, {})
 command("NeoteaPair", function(o)
   if o.args:find("token", 1, true) and o.args:find("[=%%]") then
     -- The link is a secret, so take it out of the command history.

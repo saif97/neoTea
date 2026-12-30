@@ -257,6 +257,11 @@ function M.pair(name)
   vim.ui.select(machines, { prompt = "Pair with", format_item = function(e) return draw.line(e.name) end }, ask)
 end
 
+function M.find()
+  M.open()
+  M.run({ "find" })
+end
+
 function M.diff()
   M.open()
   M.run({ "diff.toggle" })

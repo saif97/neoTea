@@ -42,6 +42,7 @@ Each module has one job and requires only modules above it in its table.
 | `drafts` | Message buffers, which outlive the tab |
 | `requests` | Whether a request on screen may be answered |
 | `screen` | State to a drawn screen |
+| `find` | Find a thread: all threads in `vim.ui.select` |
 | `actions` | What keys and clicks do |
 | `init` | Opening, closing, autocommands, the commands |
 
@@ -69,7 +70,7 @@ require("neotea").setup({
 })
 ```
 
-Commands: `:Neotea` (open or focus), `:NeoteaSend` (takes a range: attach the selection to the message box), `:NeoteaDiff` (the open thread's patch in a normal buffer with `filetype=diff`), `:NeoteaPair [name]` (pair with another machine; asks for the link in a hidden prompt), `:checkhealth neotea`.
+Commands: `:Neotea` (open or focus), `:NeoteaSend` (takes a range: attach the selection to the message box), `:NeoteaFind` (find a thread), `:NeoteaDiff` (the open thread's patch in a normal buffer with `filetype=diff`), `:NeoteaPair [name]` (pair with another machine; asks for the link in a hidden prompt), `:checkhealth neotea`.
 
 ## API: the contract between the directories
 
@@ -172,6 +173,7 @@ A finished run shows like the web UI: user message, one folded `work` entry, fin
 - Opens in its own tabpage, inside the user's normal config. It must not change global options, colours or windows outside that tab. Closing the tab restores everything.
 - Components: `sidebar`, `conversation`, `composer`, `card`, `help`. Each is one file returning a table. A user replacement has the same shape. Document the shape in the README.
 - Every action has a named key that the user can change. `lua/neotea_ui/keys.lua` lists them.
+- `find` (ours, `/` in the thread list, `g/` anywhere) offers every thread of every machine through `vim.ui.select` with `kind = "neotea_thread"`. Choosing one opens it, undoing a machine filter or a folded settled group if they hide it.
 - `machine` (ours, `gm`) shows the threads of one machine or of all, through `vim.ui.select`. The choice lasts until neotea closes.
 - Markdown: headings, nested lists, bold, inline code, links, quotes, tables, rules, fenced code and diffs. Use Tree-sitter highlighting for fenced code when a parser exists.
 - A redraw keeps the cursor, scroll position, visual selection, folds and draft. It follows the end only when the cursor is already there. A draft belongs to its thread, and a failed send keeps it.
