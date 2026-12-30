@@ -44,7 +44,8 @@ local n = t.start(200, 50, [[
 ]])
 n:open("t1")
 n:has("conversation", "Recipes now open", "opens with broken hooks and ambiwidth=double")
-n:has("card", "line break")
+-- The card wraps the error, which names the checkout's path, so the words can fall on two rows.
+t.check(n:text("card"):gsub("%s+", " "):find("line break", 1, true), 'card shows "line break"')
 n:stop()
 
 -- The user's own augroup and highlights
