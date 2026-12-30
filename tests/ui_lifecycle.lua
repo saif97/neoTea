@@ -117,7 +117,7 @@ n:lua("ui.show('t1')")
 n:settle()
 n:lua("api.thread('t1').status = 'working'")
 n:keys("<C-c>")
-t.equal(#n:calls("stop"), 1, "does not stop a run that was not on screen")
+t.equal(n:calls("stop"), { { "t8" }, { "t1" } }, "stops the open thread, not the one shown before")
 n:stop()
 
 -- gx opens only what was drawn as a web link
