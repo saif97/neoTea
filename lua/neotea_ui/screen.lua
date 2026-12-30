@@ -33,7 +33,7 @@ function M.thread(S)
   for _, p in ipairs(server.projects()) do
     if p.id == project_id then
       return { id = S.id, new = true, starting = requests.busy("send:" .. S.id), title = "New thread", project = p.title,
-        project_id = p.id, status = "idle", loaded = true, entries = {} }
+        project_id = p.id, environment = p.environment, host = p.host, status = "idle", loaded = true, entries = {} }
     end
   end
 end
@@ -80,10 +80,20 @@ function M.retry(S, step_id)
   if step_id and S.bodies[step_id] and S.bodies[step_id].error then S.bodies[step_id] = nil end
 end
 
+-- The open thread's machine. Without a thread, the one that is best connected.
+local function connection(thread)
+  local best
+  for _, e in ipairs(server.environments()) do
+    if thread and e.id == thread.environment then return e end
+    if not best or e.status == "online" or (e.status == "connecting" and best.status == "offline") then best = e end
+  end
+  return best
+end
+
 local function context(S, name, extra)
   local win, thread = S.win[name], M.thread(S)
   return vim.tbl_extend("force", {
-    thread = thread, threads = server.threads(), connection = server.connection(),
+    thread = thread, threads = server.threads(), connection = connection(thread),
     missing = not thread and S.id ~= nil and S.seen == S.id, creating = not thread and S.id ~= nil and S.seen ~= S.id,
     width = win and api.nvim_win_get_width(win), height = win and api.nvim_win_get_height(win),
     pad = S.pad, text_width = S.text_width, compact = S.compact,

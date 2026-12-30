@@ -183,7 +183,7 @@ local function start(S)
   screen.relayout(S)
   use_draft(S, "")
   S.off = {
-    server.on("connection", function() changed("connection") end),
+    server.on("environments", function() changed("connection") end),
     server.on("threads", function() changed("threads") end),
     server.on("thread", function(id) if id == S.id then changed("thread") end end),
   }

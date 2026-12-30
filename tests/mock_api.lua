@@ -4,7 +4,9 @@
 -- Like the real one: entries load a moment after watch() and unload when it moves on, threads() is a fresh sorted
 -- list, a created thread shows up after its callback, and calls fail at once while offline.
 local M = { calls = {}, fail = {}, slow = {}, watched = nil, delay = 20, step_details = {} }
-local listeners, state = {}, { status = "online" }
+local listeners = {}
+local environments = { { id = "devbox", name = "devbox", status = "online" } }
+local state = environments[1]
 local now = os.time()
 
 local projects = {
@@ -13,12 +15,13 @@ local projects = {
   { id = "p3", title = "Harbor", root = "/home/dev/harbor" },
   { id = "p4", title = "photo-album", root = "/home/dev/photo-album" },
 }
+for _, p in ipairs(projects) do p.environment, p.host = "devbox", "devbox" end
 local threads, stored = {}, {}
 
 local function thread(id, project, title, fields)
   local t = vim.tbl_extend("force", {
     id = id, project_id = projects[project].id, project = projects[project].title, title = title,
-    branch = "main", worktree = false, host = "devbox", status = "idle", settled = false, activity_at = now - 86400 * (#threads - 1),
+    branch = "main", worktree = false, environment = "devbox", host = "devbox", status = "idle", settled = false, activity_at = now - 86400 * (#threads - 1),
     provider = "claude", model = "Opus 5.6", effort = "medium", mode = "Supervised", loaded = false, has_earlier = false, entries = {},
   }, fields or {})
   threads[#threads + 1] = t
@@ -225,8 +228,8 @@ function M.emit(event, ...)
 end
 
 function M.set_connection(status, message)
-  state = { status = status, message = message }
-  M.emit("connection")
+  state.status, state.message = status, message
+  M.emit("environments")
 end
 
 for _, t in ipairs(threads) do
@@ -254,7 +257,8 @@ end
 
 function M.start() M.calls[#M.calls + 1] = { name = "start" } end
 function M.shutdown() listeners = {} end
-function M.connection() return state end
+function M.environments() return environments end
+function M.pair(environment_id, link, cb) call("pair", { environment_id, link }, cb) end
 function M.threads()
   local list = vim.list_extend({}, threads)
   table.sort(list, function(a, b)

@@ -1,20 +1,27 @@
 local M = {}
 
+-- One entry per machine. One without a url is the T3 on this machine.
+local function environments(list)
+  if not list or #list == 0 then list = { {} } end
+  local seen = {}
+  return vim.tbl_map(function(e)
+    local name = e.name or not e.url and vim.uv.os_gethostname()
+    if type(name) ~= "string" or name == "" or seen[name] then
+      error("neotea: every environment needs a name of its own", 0)
+    end
+    seen[name] = true
+    -- The id starts every thread and project id, so it must not contain a slash.
+    local id = vim.uri_encode(name, "rfc3986"):gsub("/", "%%2f")
+    return { id = id, name = name, url = e.url }
+  end, list)
+end
+
 function M.setup(opts)
   opts = opts or {}
-  M.url, M.token_cmd = opts.url, opts.token_cmd
+  M.environments = environments(opts.environments)
   M.ui = vim.tbl_extend("force", {
     highlights = {}, keys = {}, components = {}, sidebar_width = 46, text_width = 100,
   }, opts.ui or {})
-end
-
-function M.origin()
-  if M.url then return M.url:gsub("/$", "") end
-  local path = vim.fn.expand("~/.t3/userdata/server-runtime.json")
-  local ok, url = pcall(function()
-    return vim.json.decode(table.concat(vim.fn.readfile(path))).origin
-  end)
-  if ok then return url end
 end
 
 M.setup()

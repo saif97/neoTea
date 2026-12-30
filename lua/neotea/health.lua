@@ -1,18 +1,22 @@
-local config = require("neotea.config")
-
 return { check = function()
-  vim.health.start("Neotea")
-  if config.token_cmd or vim.fn.executable("t3") == 1 then
-    vim.health.ok(config.token_cmd and "Custom token command configured" or "t3 found")
-  else
-    vim.health.error("Install t3 or configure token_cmd")
+  local health, api = vim.health, require("neotea.api")
+  health.start("Neotea")
+  local function all(test) return vim.iter(api.environments()):all(test) end
+  if not all(function(e) return e.url end) and vim.fn.executable("t3") ~= 1 then
+    health.error("The t3 command is missing. neotea needs it to sign in on this machine")
   end
-  local url = config.origin()
-  if url and url:match("^http://") then
-    vim.health.ok("T3 HTTP origin configured")
-  else
-    vim.health.error("Start T3 or configure an http:// URL")
+  -- With neotea closed nothing is connected, so connect for the check only.
+  local closed = all(function(e) return e.status == "offline" and not e.message end)
+  if closed then api.start() end
+  vim.wait(5000, function() return all(function(e) return e.status ~= "connecting" end) end, 50)
+  for _, e in ipairs(api.environments()) do
+    local report = e.status == "online" and health.ok or health.error
+    report(e.name .. ": " .. (e.message or e.status))
+    if e.expires_at then
+      local days = math.floor((e.expires_at - os.time()) / 86400)
+      report = days < 7 and health.warn or health.info
+      report(e.name .. ": pair again before " .. os.date("%Y-%m-%d", e.expires_at))
+    end
   end
-  local state = require("neotea.api").connection()
-  vim.health.info(state.message or state.status)
+  if closed then api.shutdown() end
 end }

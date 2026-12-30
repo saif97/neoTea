@@ -1,10 +1,7 @@
 local entries = require("neotea.entries")
-local threads = require("neotea.threads")
 local M = {}
 
-function M.build(v)
-  local thread = threads.get(v.id)
-  if not thread then return end
+function M.build(v, thread)
   local provider = ({ codex = "Codex", claude = "Claude", cursor = "Cursor" })[thread.provider]
   thread.entries = entries.build(v.items, v.runs, v.requests, provider, v.attempts)
   thread.loaded, thread.has_earlier = true, v.cursor ~= nil

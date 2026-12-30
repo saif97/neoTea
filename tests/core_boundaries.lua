@@ -1,6 +1,6 @@
 local function read(path) return table.concat(vim.fn.readfile(path), "\n") end
 
-local core = { "config", "ws", "entries", "connection", "threads", "view", "api" }
+local core = { "config", "ws", "http", "entries", "connection", "threads", "view", "api" }
 local ui = { "draw", "highlights", "keys", "stats", "format", "markdown", "layout", "components",
   "drafts", "requests", "screen", "actions", "init" }
 local function rank(order, name)
@@ -20,6 +20,8 @@ for _, dir in ipairs({ "neotea", "neotea_ui" }) do
       for _, term in ipairs({ "neotea_ui", "nvim_open_win", "nvim_set_hl", "extmark" }) do
         assert(not source:find(term, 1, true), path .. " contains " .. term)
       end
+      -- One place to check where a socket goes.
+      assert(name == "http" or not source:find("new_tcp", 1, true), path .. " opens a socket")
     end
     -- Includes pcall(require, "...") as well as ordinary imports.
     for dep in source:gmatch([=[require%s*[(,]?%s*["']([^"']+)["']]=]) do

@@ -1,13 +1,14 @@
 -- Adapted from T3 Code 0.1.18. Copyright (c) 2026 T3 Tools Inc. See T3-LICENSE.
 local threads = require("neotea.threads")
+local store = threads.new({ id = "here", name = "Here" })
 local check, finish = dofile("tests/t3.lua")
 local function row(id, status, fields)
   return vim.tbl_extend("force", { id = id, status = status, title = id,
     modelSelection = { instanceId = "codex", model = "gpt-5.4" } }, fields or {})
 end
 local function status(root, ...)
-  threads.shell({ projects = {}, threads = { root, ... } })
-  return threads.get(root.id).status
+  store:shell({ projects = {}, threads = { root, ... } })
+  return store:get(root.id).status
 end
 local function at(time) return "2026-03-09T" .. time .. ":00.000Z" end
 local function task(kind, awaited, action)
@@ -75,7 +76,7 @@ local reviewer = child("review", "root", "running")
 local fork = row("fork", "completed", { lineage = { parentThreadId = "root", relationshipToParent = "fork" } })
 status(root, reviewer, fork)
 check("publishes whole families and keeps only the parent and forks in navigation",
-  { #threads.list(), threads.get("fork") ~= nil, threads.get("review") == nil }, { 2, true, true })
+  { #threads.list({ store }), store:get("fork") ~= nil, store:get("review") == nil }, { 2, true, true })
 local before, now = "2026-06-19T23:00:00.000Z", question.createdAt
 for _, case in ipairs({
   { "running", nil, nil, "working" }, { "completed", before, nil, "idle" },
@@ -118,14 +119,14 @@ end
 
 -- packages/client-runtime/src/state/threadSort.test.ts
 local function sorted(rows)
-  threads.shell({ projects = {}, threads = rows })
-  return table.concat(vim.tbl_map(function(t) return t.id end, threads.list()), " ")
+  store:shell({ projects = {}, threads = rows })
+  return table.concat(vim.tbl_map(function(t) return (t.id:gsub("^here/", "")) end, threads.list({ store })), " ")
 end
 local function stamp(id, t) return row(id, "completed", { updatedAt = t, createdAt = t }) end
 local input = { stamp("a", at("10:00")), stamp("z", at("10:00")), stamp("invalid-a", "invalid"), stamp("invalid-z", "invalid") }
 local order = sorted(input)
 check("preserves references, input order and descending id ties for updated_at",
-  { order, threads.list()[1] == threads.get("z"), input[1].id }, { "z a invalid-z invalid-a", true, "a" })
+  { order, threads.list({ store })[1] == store:get("z"), input[1].id }, { "z a invalid-z invalid-a", true, "a" })
 check("counts a turn completion as activity for auto-settled threads", sorted({
   row("message-only", "completed", { latestUserMessageAt = at("10:04") }),
   row("completed-later", "completed", { latestUserMessageAt = at("10:00"), latestRunCompletedAt = at("10:30") }),
@@ -137,6 +138,6 @@ check("orders last user message by what the user wrote / activity order here", s
   row("user-wrote", "completed", { latestUserAuthoredMessageAt = at("10:10"), latestUserMessageAt = at("10:10") }),
 }), "agent-posted user-wrote")
 status(row("settled", "completed", { settledAt = at("10:00"), latestUserMessageAt = at("11:00"), updatedAt = at("12:00") }))
-check("prefers the persisted settlement stamp over later activity / activity here", threads.get("settled").activity_at,
+check("prefers the persisted settlement stamp over later activity / activity here", store:get("settled").activity_at,
   require("neotea.entries").epoch(at("11:00")))
 finish()

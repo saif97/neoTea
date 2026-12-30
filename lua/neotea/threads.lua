@@ -1,16 +1,25 @@
 local entries = require("neotea.entries")
 local clean = entries.clean
-local M = {}
-local projects, threads, visited = {}, {}, {}
-local rows = {}
+-- One store per environment. Inside a store, ids are T3's own. Ids on the threads and projects it gives out start with
+-- the environment's id, so that no two environments can share one.
+local M, Store = {}, {}
+Store.__index = Store
+
+function M.new(env)
+  return setmetatable({ env = env, projects = {}, threads = {}, rows = {}, visited = {} }, Store)
+end
+
 local providers = { codex = "codex", claudeAgent = "claude", claude = "claude", cursor = "cursor" }
 local modes = { ["approval-required"] = "Supervised", ["auto-accept-edits"] = "Auto accept edits",
   auto = "Auto", ["full-access"] = "Full access" }
 
-function M.get(id) return threads[id] end
+function Store:public(id) return self.env.id .. "/" .. id end
+function Store:get(id) return self.threads[id] end
 
-function M.list()
-  local list = vim.tbl_values(threads)
+-- All environments in one list, newest activity first.
+function M.list(stores)
+  local list = {}
+  for _, store in ipairs(stores) do vim.list_extend(list, vim.tbl_values(store.threads)) end
   table.sort(list, function(a, b)
     if a.activity_at == b.activity_at then return a.id > b.id end
     return a.activity_at > b.activity_at
@@ -18,12 +27,18 @@ function M.list()
   return list
 end
 
-function M.projects()
+function M.projects(stores)
   local list = {}
-  for id, p in pairs(projects) do
-    table.insert(list, { id = id, title = clean(p.title), root = clean(p.workspaceRoot) })
+  for _, store in ipairs(stores) do
+    for id, p in pairs(store.projects) do
+      table.insert(list, { id = store:public(id), title = clean(p.title), root = clean(p.workspaceRoot),
+        environment = store.env.id, host = store.env.name })
+    end
   end
-  table.sort(list, function(a, b) return a.title < b.title end)
+  table.sort(list, function(a, b)
+    if a.title == b.title then return a.id < b.id end
+    return a.title < b.title
+  end)
   return list
 end
 
@@ -61,13 +76,13 @@ local function waiting(r)
   end
 end
 
-local function thread_status(r)
+local function thread_status(r, visit)
   if needs(r) then return "needs" end
   if live(r) then return "working" end
   local completed = r.latestRunCompletedAt
   if r.latestRunQuiet then completed = r.lastResultAt end
   local seen = r.lastVisitedAt
-  if visited[r.id] and (not seen or visited[r.id] > seen) then seen = visited[r.id] end
+  if visit and (not seen or visit > seen) then seen = visit end
   if r.status == "failed" then
     local failed = completed or r.latestRunStartedAt or r.latestRunRequestedAt
     if r.lastErrorClass == "usage_limit" or not seen or not failed or failed > seen then return "failed" end
@@ -91,8 +106,9 @@ local function coordinator_pending(parent, request)
 end
 
 -- Keep child rows for request propagation, even though the list hides them.
-local function statuses()
-  for id, thread in pairs(threads) do thread.status = thread_status(rows[id]) end
+function Store:statuses()
+  local threads, rows = self.threads, self.rows
+  for id, thread in pairs(threads) do thread.status = thread_status(rows[id], self.visited[id]) end
   for id, r in pairs(rows) do
     local lineage = r.lineage or {}
     local request = not threads[id] and needs(r)
@@ -111,8 +127,8 @@ local function statuses()
   end
 end
 
-local function row(r, host, old)
-  local id = r.id
+function Store:add(r, old)
+  local id, threads, rows = r.id, self.threads, self.rows
   assert(not r.updatedAt or type(r.updatedAt) == "string")
   assert(type(id) == "string" and type(r.title) == "string" and type(r.status) == "string")
   local lineage = r.lineage or {}
@@ -134,10 +150,11 @@ local function row(r, host, old)
   local pr = r.linkedPullRequest or r.branchPullRequest or (r.pullRequests or {})[1]
   old = old or {}
   local thread = {
-    id = id, title = clean(r.title), project_id = r.projectId, project = clean((projects[r.projectId] or {}).title),
-    branch = r.branch and clean(r.branch), worktree = r.worktreePath ~= nil, pr = pr and pr.number,
+    id = self:public(id), environment = self.env.id, host = self.env.name, title = clean(r.title),
+    project_id = r.projectId and self:public(r.projectId), project = clean((self.projects[r.projectId] or {}).title),
+    branch = r.branch and clean(r.branch), worktree = r.worktreePath ~= nil, pr = pr and tonumber(pr.number),
     provider = providers[r.providerInstanceId or selection.instanceId] or "other",
-    host = host, status = thread_status(r), settled = r.settledOverride == "settled",
+    status = thread_status(r, self.visited[id]), settled = r.settledOverride == "settled",
     activity_at = activity(r), model = model_name(selection.model), effort = clean(effort),
     mode = modes[r.runtimeMode] or clean(r.runtimeMode), context = old.context, changes = old.changes,
     loaded = old.loaded or false, has_earlier = old.has_earlier or false, entries = old.entries or {},
@@ -145,31 +162,35 @@ local function row(r, host, old)
   rows[id], threads[id] = r, thread
 end
 
-function M.shell(snapshot, host, watched)
+-- `watched` is the thread whose loaded entries are kept.
+function Store:shell(snapshot, watched)
   assert(type(snapshot.projects) == "table" and type(snapshot.threads) == "table")
-  local previous = threads[watched]
-  projects, threads, rows = {}, {}, {}
+  local previous = watched and self.threads[watched]
+  self.projects, self.threads, self.rows = {}, {}, {}
   for _, project in ipairs(snapshot.projects) do
-    if type(project) == "table" and type(project.id) == "string" then projects[project.id] = project end
+    if type(project) == "table" and type(project.id) == "string" then self.projects[project.id] = project end
   end
   for _, r in ipairs(snapshot.threads) do
-    if type(r) == "table" then pcall(row, r, host, r.id == watched and previous or nil) end
+    if type(r) == "table" then pcall(self.add, self, r, r.id == watched and previous or nil) end
   end
-  statuses()
+  self:statuses()
 end
 
-function M.update(item, host)
+function Store:update(item)
+  local threads, rows = self.threads, self.rows
   local completed
   if item.kind == "project.updated" then
-    projects[item.project.id] = item.project
+    local id = item.project.id
+    assert(type(id) == "string")
+    self.projects[id] = item.project
     for _, thread in pairs(threads) do
-      if thread.project_id == item.project.id then thread.project = clean(item.project.title) end
+      if thread.project_id == self:public(id) then thread.project = clean(item.project.title) end
     end
-  elseif item.kind == "project.removed" then projects[item.projectId] = nil
+  elseif item.kind == "project.removed" then self.projects[item.projectId] = nil
   elseif item.kind == "thread.updated" and item.location == "active" then
     local r = item.thread
     local old = rows[r.id]
-    row(r, host, threads[r.id])
+    self:add(r, threads[r.id])
     if r.latestRunCompletedAt and old and old.latestRunCompletedAt ~= r.latestRunCompletedAt then
       completed = r.id
     end
@@ -177,23 +198,20 @@ function M.update(item, host)
     local id = item.threadId or item.thread.id
     threads[id], rows[id] = nil, nil
   else return end
-  statuses()
+  self:statuses()
   return true, completed
 end
 
-function M.row(id) return rows[id] end
-function M.project(id) return projects[id] end
-
-function M.has_threads(project_id)
-  for _, r in pairs(rows) do
+function Store:has_threads(project_id)
+  for _, r in pairs(self.rows) do
     if r.projectId == project_id then return true end
   end
   return false
 end
 
-function M.mark_visited(id, at)
-  visited[id] = at
-  statuses()
+function Store:mark_visited(id, at)
+  self.visited[id] = at
+  self:statuses()
 end
 
 return M
