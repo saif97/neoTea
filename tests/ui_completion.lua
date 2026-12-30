@@ -60,4 +60,62 @@ n:lua("ui.show('t2')")
 n:settle(450)
 t.equal(n:lua("return vim.fn.pumvisible()"), 0, "ignore a late reply after switching")
 n:stop()
+
+-- Many long descriptions: a short menu inside the message box, in neotea's colours
+n = t.start()
+n:lua([[
+  vim.api.nvim_set_hl(0, "Pmenu", { bg = "#112233" })
+  api.complete = function(_, _, prefix, _, cb)
+    local items = {}
+    for i = 1, 40 do items[i] = { word = prefix .. "skill-" .. i, menu = ("A long description. "):rep(20) } end
+    cb(nil, items)
+  end
+]])
+n:open("t1")
+n:keys("i", "/")
+n:settle(350)
+local function inside(what)
+  local menu, box = unpack(n:lua([[
+    local win = ui.state.win.input
+    local left = vim.api.nvim_win_get_position(win)[2]
+    return { vim.fn.pum_getpos(), { left = left, right = left + vim.api.nvim_win_get_width(win) } }
+  ]]))
+  t.equal(menu.height, 10, what .. ": height")
+  t.check(menu.col >= box.left - 1 and menu.col + menu.width + 1 <= box.right, what .. ": inside the message box " .. vim.inspect({ menu, box }))
+end
+inside("opened")
+n:keys("<C-n>")
+inside("after selecting")
+n:keys("<C-p>", "s")
+n:settle(350)
+inside("refined")
+n:keys("<C-u>", "@")
+n:lua([[api.complete = function(_, _, _, _, cb)
+  local items = {}
+  for i = 1, 40 do items[i] = { word = "@" .. ("folder/"):rep(30) .. i } end
+  cb(nil, items)
+end]])
+n:settle(350)
+inside("long paths")
+n:keys("<C-u>", "/")
+n:settle(350)
+local colour = n:lua([[
+  -- The menu has a grid of its own. Its first row holds the padding and then "@".
+  for grid = 2, 20 do
+    local ok, cell = pcall(vim.api.nvim__inspect_cell, grid, 5, 1)
+    if ok and cell[1] == "@" then return cell[2].background end
+  end
+]])
+t.equal(colour, 0x1a1a1a, "the menu has neotea's background")
+n:keys("<C-e>")
+n:settle()
+t.equal(n:lua("return { vim.o.pumheight, vim.o.pummaxwidth }"), { 0, 0 }, "closing the menu restores the options")
+n:lua("vim.o.pumheight, vim.o.pummaxwidth = 4, 30")
+n:keys("<C-Space>")
+n:settle(250)
+t.equal(n:lua("local at = vim.fn.pum_getpos() return { at.height, at.width <= 30 }"), { 4, true }, "smaller limits of the user's stay")
+n:lua("ui.close()")
+n:settle()
+t.equal(n:lua("return { vim.o.pumheight, vim.o.pummaxwidth }"), { 4, 30 }, "closing neotea with the menu open restores the options")
+n:stop()
 t.finish()

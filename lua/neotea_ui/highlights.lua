@@ -17,6 +17,10 @@ M.defaults = {
   AddBg = { bg = "#0b2119" }, DelBg = { bg = "#2a1214" },
   Send = { fg = "#0a0a0a", bg = "#e5e5e5", bold = true }, Stop = { fg = "#ffffff", bg = "#b91c1c", bold = true },
   Yes = { fg = "#04130d", bg = "#10b981", bold = true }, No = { fg = "#e5e5e5", bg = "#333333" },
+  -- The completion menu.
+  Menu = { fg = "#d6d6d6", bg = "#1a1a1a" }, MenuSel = { fg = "#fafafa", bg = "#333333", bold = true },
+  MenuExtra = { fg = "#8b8b8b", bg = "#1a1a1a" }, MenuExtraSel = { fg = "#d6d6d6", bg = "#333333" },
+  MenuThumb = { bg = "#5a5a5a" },
   -- Fenced code.
   Keyword = { fg = "#c4a7e7" }, String = { fg = "#8fd6a8" }, Comment = { fg = "#6b6b6b", italic = true },
   Function = { fg = "#82b1ff" }, Constant = { fg = "#f0b27a" }, Type = { fg = "#7dd3c8" },
@@ -32,6 +36,8 @@ M.winhighlight = table.concat(vim.tbl_map(function(pair) return pair[1] .. ":Neo
   { "Normal", "Normal" }, { "NormalNC", "Normal" }, { "NormalFloat", "Normal" }, { "EndOfBuffer", "EndOfBuffer" },
   { "WinSeparator", "Separator" }, { "FloatBorder", "Border" }, { "Visual", "Visual" },
   { "WinBar", "Normal" }, { "WinBarNC", "Normal" }, { "StatusLine", "EndOfBuffer" }, { "StatusLineNC", "EndOfBuffer" },
+  { "Pmenu", "Menu" }, { "PmenuSel", "MenuSel" }, { "PmenuExtra", "MenuExtra" }, { "PmenuExtraSel", "MenuExtraSel" },
+  { "PmenuSbar", "Menu" }, { "PmenuThumb", "MenuThumb" },
 }), ",")
 
 -- User specs are keyed by full group name ("NeoteaMuted") and merged over the default. Returns the names
