@@ -254,8 +254,8 @@ function M.attach(id, path, current, cb)
     held[a] = true
     cb(nil, a)
     change(a)
-    attachments.hash(a, function(e, hash)
-      if not held[a] then return end
+    a.cancel = attachments.hash(a, function(e, hash)
+      a.cancel = nil
       if e then return finish(a, "failed", e) end
       a.hash = hash
       upload(a)
@@ -408,6 +408,7 @@ local function stop()
   for _, env in ipairs(environments) do
     env.link.stop()
     env.session, env.status, env.message = nil, "offline", nil
+    lost(env)
   end
 end
 
