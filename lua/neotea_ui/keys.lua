@@ -1,6 +1,7 @@
 -- Every action, its default keys and where they apply.
 local M = {}
 
+-- The rules for a default key are in CODING_STANDARDS.md, under Keys.
 -- A name with a dot is T3's own, from its keybindings.ts. The others are ours.
 -- action, default keys, description, areas (s = threads, c = conversation, i = message box, a = attachments), modes
 local list = {
@@ -11,9 +12,9 @@ local list = {
   { "complete", "<C-Space>", "complete @files, /commands or $skills", "i", "i" },
   { "suggestion", "<Tab>", "use the suggested message", "i", "i" },
   { "queue", "<C-s>", "queue for the next turn", "i", { "n", "i" } },
-  { "queued", "gq", "edit, send or remove a queued message", "sci" },
-  { "pasteImage", "gy", "attach the image on the clipboard", "scia" },
-  { "attachments", "gl", "go to the attachments above the message box", "sci" },
+  { "queued", "<localleader>q", "edit, send or remove a queued message", "sci" },
+  { "pasteImage", "<localleader>y", "attach the image on the clipboard", "scia" },
+  { "attachments", "<localleader>l", "go to the attachments above the message box", "sci" },
   { "detach", { "x", "dd" }, "remove the attachment under the cursor", "a" },
   { "newline", { "<C-j>", "<S-CR>" }, "new line in the message", "i", "i" },
   { "leave", "<Esc>", "back to the conversation", "i" },
@@ -22,27 +23,26 @@ local list = {
   { "thread.stop", "<C-c>", "stop the agent", "sci", { "n", "i" } },
   { "accept", "a", "approve a request, or send your answers", "c" },
   { "decline", "d", "decline a request", "c" },
-  { "thread.next", "]", "next thread", "sci" },
-  { "thread.previous", "[", "previous thread", "sci" },
+  { "thread.next", "]t", "next thread", "sci" },
+  { "thread.previous", "[t", "previous thread", "sci" },
   { "down", { "j", "<Down>" }, "down the thread list", "s" },
   { "up", { "k", "<Up>" }, "up the thread list", "s" },
-  { "chat.new", "gn", "new thread", "sci" },
-  { "find", { "/", "g/" }, "find a thread in all machines", "s" },
-  { "find", "g/", "find a thread in all machines", "ci" },
-  { "machine", "gm", "show the threads of one machine, or of all", "sci" },
-  { "modelPicker.toggle", "go", "choose the model", "sci" },
-  { "composer.effort", "ge", "choose the effort", "sci" },
-  { "composer.mode", "ga", "choose the permission mode", "sci" },
-  { "thread.settle", "x", "settle the thread, or bring it back", "sc" },
-  { "working", "gw", "show or hide working threads", "sci" },
-  { "settled", "gh", "show or hide settled threads", "sci" },
-  { "earlier", "gp", "load earlier messages", "sc" },
-  { "diff.toggle", "gd", "open the thread's changes in a diff buffer", "sci" },
-  { "changes", "gD", "open all changes against the base branch", "sci" },
-  { "agents", "gr", "pick a subagent of this thread, or its parent", "sci" },
-  { "sidebar.toggle", "gs", "show or hide threads", "sci" },
-  { "threadPanel.toggle", "gc", "show or hide the info card", "sci" },
-  { "help", "?", "show these keys", "sca" },
+  { "chat.new", "<localleader>n", "new thread", "sci" },
+  { "find", "<localleader>/", "find a thread in all machines", "sci" },
+  { "machine", "<localleader>M", "show the threads of one machine, or of all", "sci" },
+  { "modelPicker.toggle", "<localleader>m", "choose the model", "sci" },
+  { "composer.effort", "<localleader>e", "choose the effort", "sci" },
+  { "composer.mode", "<localleader>p", "choose the permission mode", "sci" },
+  { "thread.settle", "<localleader>s", "settle the thread, or bring it back", "sc" },
+  { "working", "<localleader>w", "show or hide working threads", "sci" },
+  { "settled", "<localleader>h", "show or hide settled threads", "sci" },
+  { "earlier", "<localleader>o", "load earlier messages", "sc" },
+  { "diff.toggle", "<localleader>d", "open the thread's changes in a diff buffer", "sci" },
+  { "changes", "<localleader>D", "open all changes against the base branch", "sci" },
+  { "agents", "<localleader>r", "pick a subagent of this thread, or its parent", "sci" },
+  { "sidebar.toggle", "<localleader>t", "show or hide threads", "sci" },
+  { "threadPanel.toggle", "<localleader>i", "show or hide the info card", "sci" },
+  { "help", "g?", "show these keys", "scia" },
   { "close", "q", "close neotea", "sca" },
 }
 
@@ -54,8 +54,15 @@ local function lhs_of(item, user)
 end
 
 local names = { cr = "Enter", ["s-cr"] = "Shift-Enter", esc = "Esc", tab = "Tab", ["s-tab"] = "Shift-Tab" }
+-- A leader is shown as the key it is, since that is what the user has to press.
 local function pretty(lhs)
-  return (lhs:gsub("<(.-)>", function(key) return names[key:lower()] or key:gsub("^[cC]%-", "Ctrl-") end))
+  return (lhs:gsub("<(.-)>", function(key)
+    if key:lower() == "localleader" or key:lower() == "leader" then
+      local leader = vim.fn.keytrans(vim.api.nvim_replace_termcodes("<" .. key .. ">", true, true, true))
+      return leader == "<Space>" and "Space " or leader
+    end
+    return names[key:lower()] or key:gsub("^[cC]%-", "Ctrl-")
+  end))
 end
 
 -- The first key of an action as shown on screen, or "" when it has none.
@@ -65,13 +72,21 @@ function M.label(action, user)
   end
 end
 
+-- Where a key works, in the order the help shows it.
+local groups = { "Everywhere", "Outside the message box", "Thread list", "Conversation", "Message box", "Attachments" }
+local function group_of(areas)
+  local s, c, i = areas:find("s"), areas:find("c"), areas:find("i")
+  if s and c then return i and 1 or 2 end
+  return s and 3 or c and 4 or i and 5 or 6
+end
+
 function M.help(user)
   local out = {}
-  local seen = {}
-  for _, item in ipairs(list) do
-    local label = M.label(item[1], user)
-    if label ~= "" and not seen[item[1]] then
-      seen[item[1]] = true out[#out + 1] = { lhs = label, desc = item[3], action = item[1] } end
+  for at, group in ipairs(groups) do
+    for _, item in ipairs(list) do
+      local label = group_of(item[4]) == at and pretty(lhs_of(item, user)[1] or "") or ""
+      if label ~= "" then out[#out + 1] = { lhs = label, desc = item[3], action = item[1], group = group } end
+    end
   end
   return out
 end

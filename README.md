@@ -24,7 +24,7 @@ Without a plugin manager, clone the repo into Neovim's package directory:
 git clone https://github.com/saif97/neoTea.git ~/.local/share/nvim/site/pack/plugins/start/neoTea
 ```
 
-Restart Neovim and run `:Neotea`. You don't have to call `setup()`.
+Restart Neovim and run `:Neotea`. Run `:helptags ALL` once to get `:help neotea`. You don't have to call `setup()`.
 
 lualine draws its winbar over neotea's title row. If you use one, turn it off there:
 
@@ -65,15 +65,15 @@ The thread list shows the threads of every machine, newest first. Each thread na
 
 Working threads fold away above the settled ones. One that finishes, fails or needs you comes back to the list.
 
-Press `gm` to show one machine or all. Your own picker opens, because neotea uses `vim.ui.select`. The name of the shown machine stands beside `neotea` at the top of the list. The choice stays until you close neotea.
+Press `<localleader>M` to show one machine or all. Your own picker opens, because neotea uses `vim.ui.select`. The name of the shown machine stands beside `neotea` at the top of the list. The choice stays until you close neotea.
 
-`gm` also says which machines are not online, and why: the error, or the command to pair, such as `:NeoteaPair desktop`. When the open thread's machine is not online, the frame of the message box says so.
+`<localleader>M` also says which machines are not online, and why: the error, or the command to pair, such as `:NeoteaPair desktop`. When the open thread's machine is not online, the frame of the message box says so.
 
 Threads of a machine that is not online keep their place and show what was last known. One that was working says Offline or Connecting instead, since whether it still works is unknown. Sending, approving or stopping there says the machine is offline. Your draft stays.
 
 A thread you opened before shows at once, and then catches up. For this neotea keeps a copy of it in `stdpath("cache")/neotea/threads/`, in plain text that only your user can read. A copy goes when the thread is deleted while neotea is connected, or 30 days after it was last written. You can delete the folder at any time.
 
-`gn` asks for a project when there are several. Each is labelled with its machine. When one machine is shown, only its projects are offered. Machines that are not online are left out.
+`<localleader>n` asks for a project when there are several. Each is labelled with its machine. When one machine is shown, only its projects are offered. Machines that are not online are left out.
 
 The info card shows CPU, memory and disk of the machine the thread runs on.
 
@@ -92,6 +92,15 @@ With one machine, none of this shows. With several, the layout is the same.
 
 ## Keys
 
+Press `g?` anywhere in neotea to see its keys, grouped by where they work. `:help neotea-keys` has them too, and every mapping has a description for `:map` and which-key.
+
+The defaults follow a few rules:
+
+- Motions, search and visual mode work as in any buffer, and so does editing in the message box. `Tab` is the exception.
+- A plain key acts on what is under the cursor, or moves between areas: `Enter`, `a`, `d`, `i`, `q`.
+- `]t` and `[t` go to the next and previous thread.
+- Everything else starts with `<localleader>`, Vim's prefix for keys of one kind of buffer. It is `\` unless you set `vim.g.maplocalleader`. Set it before neotea opens.
+
 The name in the last column is what you use to change a key. A name with a dot is T3 Code's own name for the action. A name without one is ours.
 
 | Key | What it does | Name |
@@ -101,9 +110,9 @@ The name in the last column is what you use to change a key. A name with a dot i
 | `Enter` | Send, or accept a completion while the menu is open | `send` |
 | `Tab` | In insert mode with an empty message box: use the message T3 suggests | `suggestion` |
 | `Ctrl-s` | Queue the message for the next turn | `queue` |
-| `gq` | Edit, send or remove a queued message | `queued` |
-| `gy` | Attach the image on the clipboard | `pasteImage` |
-| `gl` | Go to the attachments above the message box | `attachments` |
+| `<localleader>q` | Edit, send or remove a queued message | `queued` |
+| `<localleader>y` | Attach the image on the clipboard | `pasteImage` |
+| `<localleader>l` | Go to the attachments above the message box | `attachments` |
 | `x`, `dd` | In the attachments: remove the one under the cursor | `detach` |
 | `Ctrl-Space` | Ask for completions in insert mode | `complete` |
 | `Ctrl-j`, `Shift-Enter` | New line in the message | `newline` |
@@ -113,24 +122,24 @@ The name in the last column is what you use to change a key. A name with a dot i
 | `Ctrl-c` | Stop the agent | `thread.stop` |
 | `a` | Approve a request, or send your answers | `accept` |
 | `d` | Decline a request | `decline` |
-| `]`, `[` | Next or previous thread | `thread.next`, `thread.previous` |
+| `]t`, `[t` | Next or previous thread | `thread.next`, `thread.previous` |
 | `j`, `k` | Move in the thread list | `down`, `up` |
-| `gn` | New thread | `chat.new` |
-| `/`, `g/` | Find a thread in your own picker: all machines, settled ones last. `/` only in the thread list; `g/` everywhere | `find` |
-| `gm` | Show the threads of one machine, or of all | `machine` |
-| `go` | Choose the model | `modelPicker.toggle` |
-| `ge` | Choose the effort | `composer.effort` |
-| `ga` | Choose the permission mode | `composer.mode` |
-| `x` | Settle the thread, or bring it back | `thread.settle` |
-| `gw` | Show or hide working threads. The open thread always shows | `working` |
-| `gh` | Show or hide settled threads | `settled` |
-| `gp` | Load earlier messages | `earlier` |
-| `gd` | Open the thread's changes in a diff buffer | `diff.toggle` |
-| `gD` | Open all changes against the base branch, as the info card counts them | `changes` |
-| `gr` | Pick a subagent of this thread, or the thread that started it | `agents` |
-| `gs` | Show or hide the thread list | `sidebar.toggle` |
-| `gc` | Show or hide the info card | `threadPanel.toggle` |
-| `?` | Show the keys | `help` |
+| `<localleader>n` | New thread | `chat.new` |
+| `<localleader>/` | Find a thread in your own picker: all machines, settled ones last | `find` |
+| `<localleader>M` | Show the threads of one machine, or of all | `machine` |
+| `<localleader>m` | Choose the model | `modelPicker.toggle` |
+| `<localleader>e` | Choose the effort | `composer.effort` |
+| `<localleader>p` | Choose the permission mode | `composer.mode` |
+| `<localleader>s` | Settle the thread, or bring it back | `thread.settle` |
+| `<localleader>w` | Show or hide working threads. The open thread always shows | `working` |
+| `<localleader>h` | Show or hide settled threads | `settled` |
+| `<localleader>o` | Load earlier messages | `earlier` |
+| `<localleader>d` | Open the thread's changes in a diff buffer | `diff.toggle` |
+| `<localleader>D` | Open all changes against the base branch, as the info card counts them | `changes` |
+| `<localleader>r` | Pick a subagent of this thread, or the thread that started it | `agents` |
+| `<localleader>t` | Show or hide the thread list | `sidebar.toggle` |
+| `<localleader>i` | Show or hide the info card | `threadPanel.toggle` |
+| `g?` | Show the keys | `help` |
 | `q` | Close neotea | `close` |
 
 The mouse works too: click a thread, a button, an option or a folded step. `gx` opens a web link, and nothing else.
@@ -151,7 +160,7 @@ T3 makes these for providers that support it. Turn them off in T3's settings, un
 
 `Enter` starts a turn or steers the agent while it works. Use `Ctrl-s` to give T3 a follow-up for after the current turn. Send the first message of a new thread with `Enter`.
 
-Press `gq` or click the queued count above the message box. Pick a message, then choose **Remove** or one of the following actions.
+Press `<localleader>q` or click the queued count above the message box. Pick a message, then choose **Remove** or one of the following actions.
 
 - **Start now** runs the selected message when the agent is idle. If paused, **Start now and resume queue** resumes the whole queue.
 - **Steer now** sends the message to the active turn unless the agent is waiting for input or the message needs its own turn.
@@ -159,9 +168,9 @@ Press `gq` or click the queued count above the message box. Pick a message, then
 
 ## Attachments
 
-Attach files and images to a message with `:NeoteaAttach path` (it completes file names), or without a path for the file in the current buffer. `gy` attaches the image on your clipboard. It uses the first of `wl-paste`, `xclip` and `pngpaste` that is installed, and says so if there is none.
+Attach files and images to a message with `:NeoteaAttach path` (it completes file names), or without a path for the file in the current buffer. `<localleader>y` attaches the image on your clipboard. It uses the first of `wl-paste`, `xclip` and `pngpaste` that is installed, and says so if there is none.
 
-Each attachment is a row above the message box with its name, size and state: reading, uploading with its progress, ready, or failed with the reason. `gl` moves into the rows. `Enter` or a click opens the file (images in your system's viewer, other files in a new tab), and `x` removes it. Removing it deletes the upload on the server.
+Each attachment is a row above the message box with its name, size and state: reading, uploading with its progress, ready, or failed with the reason. `<localleader>l` moves into the rows. `Enter` or a click opens the file (images in your system's viewer, other files in a new tab), and `x` removes it. Removing it deletes the upload on the server.
 
 - Files are read on this computer and uploaded to the machine of the thread. A thread on another machine gets its own upload, and nothing goes anywhere else.
 - Limits are T3's: 100 attachments, 10 MB per image, 80 MiB of images, and per file what the machine allows, up to 2 GB. neotea says so when you attach, before it sends anything. Big files are read in pieces, never whole.
@@ -191,18 +200,18 @@ Neovim's menu opens as you type. `Ctrl-Space` asks again and shows any error. Us
 
 ## Model, effort and permission mode
 
-`go`, `ge` and `ga` open your own picker, because neotea uses `vim.ui.select`. A click on the model, the effort or the mode in the message box opens the same one.
+`<localleader>m`, `<localleader>e` and `<localleader>p` open your own picker, because neotea uses `vim.ui.select`. A click on the model, the effort or the mode in the message box opens the same one.
 
 - It offers what T3 offers on that thread's machine: no hidden models, no providers that are off or not ready, and only the effort levels the model has.
 - The one in use is marked `●`. The permission modes start with the safest. Full access says that the agent runs commands and edits files without asking, and is never chosen for you.
 - On an open thread the choice goes to that thread, on that machine, right away. If you have moved to another thread or machine before you choose, nothing is sent and neotea says so.
 - T3 refuses some changes, such as another provider or another permission mode while the agent is working. neotea shows its reason.
 - For a new thread, choose before you send the first message. The choice stays with the draft. Without one, T3's defaults apply, as before.
-- Another model keeps the effort if it has it, and says when it does not. Only `ga` ever changes the permission mode.
+- Another model keeps the effort if it has it, and says when it does not. Only `<localleader>p` ever changes the permission mode.
 
 ## Changes
 
-`gd` and `:NeoteaDiff` open the thread's patch in a new tab, in a plain buffer with `filetype=diff`. Your own diff colours, keys and plugins apply. Close it like any buffer.
+`<localleader>d` and `:NeoteaDiff` open the thread's patch in a new tab, in a plain buffer with `filetype=diff`. Your own diff colours, keys and plugins apply. Close it like any buffer.
 
 To give the patch to another tool, ask for it while neotea is open. This saves the patch of the newest thread:
 
@@ -230,7 +239,7 @@ Change a key, or turn it off with `false`.
 
 ```lua
 require("neotea").setup({
-  ui = { keys = { ["chat.new"] = "gN", ["thread.settle"] = false } },
+  ui = { keys = { ["chat.new"] = "<localleader>c", ["thread.settle"] = false } },
 })
 ```
 
@@ -292,7 +301,7 @@ action  = { "open", thread_id }  -- a name from actions.lua with its arguments, 
 | `limits` | What is left of the provider's limits: a list of `{ name, left }`, `left` from 0 to 100 |
 | `changes` | The folder against the base branch: `{ added, removed, base }`. Without a base, what the thread's own turns changed, or nil |
 | `parent` | The thread that started this one, for a subagent |
-| `key(name)`, `keys` | The label of one key, and the list of all keys |
+| `key(name)`, `keys` | The label of one key, and the list of all keys: `{ lhs, desc, action, group }`, sorted by `group`, where they work |
 | `is_open(id, default)` | Whether a fold is open. Change it with the action `{ "fold", id, true }` |
 | `body(entry, step)` | A step's `detail` and `diff`, or `loading`, or `error`. Fetches them if needed |
 | `elapsed(entry)` | Seconds a `work` entry has taken so far |

@@ -236,7 +236,7 @@ function M.popup(S, name, width, render, map)
   end }
   map(buf)
   S.popup.draw()
-  for _, lhs in ipairs({ "q", "<Esc>", "?" }) do
+  for _, lhs in ipairs({ "q", "<Esc>", "g?" }) do
     vim.keymap.set("n", lhs, function() M.close_popup(S) end, { buffer = buf, nowait = true })
   end
 end

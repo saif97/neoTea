@@ -41,6 +41,16 @@ Most of the rules below come from bugs that reviews found here.
 - **Streaming stays smooth** in a thread with 300 entries: throttle redraws and cache drawn entries.
 - **Act on what was on screen.** A choice made in a picker goes to the thread and machine that were open when it appeared, or nowhere.
 
+## Keys
+
+A new default key follows these rules, in this order. `README.md` and `doc/neotea.txt` list every default, and a test compares them with `keys.lua`.
+
+1. Motions, search and visual mode keep working in every area, and editing in the message box. `Tab` and `Shift-Tab` are the exception.
+2. A plain key acts on what is under the cursor, or moves between areas: `Enter`, `a`, `d`, `i`, `q`.
+3. `]x` and `[x` go to the next and previous thing.
+4. Every other command is `<localleader>` and a letter. Not `g`: Neovim uses most of it.
+5. `g?` shows the keys, in every area.
+
 ## Failures
 
 - **Say so.** The user sees that something failed or is out of date. A saved copy never passes for current data.

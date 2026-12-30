@@ -3,7 +3,7 @@
   |
   neotea                                        |0-5:NeoteaBold 5-8:NeoteaMuted
   |
-  +  New thread                          gn    |2-15:NeoteaMuted 41-43:NeoteaDim
+  +  New thread                          \n    |2-15:NeoteaMuted 41-43:NeoteaDim
  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄  |1-133:NeoteaSelectedEdge
    R  recipes                            3m    |1-45:NeoteaSelectedBg 2-5:NeoteaBadge1 41-43:NeoteaMuted 5-13:NeoteaMuted
   Keep recipes readable when offline           |1-45:NeoteaSelectedBg 2-36:NeoteaBright
@@ -42,7 +42,7 @@
   Working                              2  ›    |2-9:NeoteaMuted 39-45:NeoteaMuted
   Settled                             39  ›    |2-9:NeoteaMuted 38-45:NeoteaMuted
   |
-== title %#NeoteaText#  %#NeoteaBadge1# R %#NeoteaMuted# recipes  %#NeoteaDim#/  %#NeoteaBright#Keep recipes readable when offline%#NeoteaText#                                                    %#NeoteaDim#?  keys  
+== title %#NeoteaText#  %#NeoteaBadge1# R %#NeoteaMuted# recipes  %#NeoteaDim#/  %#NeoteaBright#Keep recipes readable when offline%#NeoteaText#                                                   %#NeoteaDim#g?  keys  
 == composer
     ╭──────────────────────────────────────────────────────────────────────────────────────────────────────╮  |4-316:NeoteaBorder
     │                                                                                                      │  |108-112:NeoteaBorder 4-8:NeoteaBorder
@@ -58,7 +58,7 @@
   |
   neotea                                        |0-5:NeoteaBold 5-8:NeoteaMuted
   |
-  +  New thread                          gn    |2-15:NeoteaMuted 41-43:NeoteaDim
+  +  New thread                          \n    |2-15:NeoteaMuted 41-43:NeoteaDim
                                                |
    R  recipes                            3m    |2-5:NeoteaBadge1 41-43:NeoteaMuted 5-13:NeoteaMuted
   Keep recipes readable when offline           |2-36:NeoteaMuted
@@ -97,7 +97,7 @@
   Working                              2  ›    |2-9:NeoteaMuted 39-45:NeoteaMuted
   Settled                             39  ›    |2-9:NeoteaMuted 38-45:NeoteaMuted
   |
-== title %#NeoteaText#  %#NeoteaBadge2# H %#NeoteaMuted# Harbor  %#NeoteaDim#/  %#NeoteaBright#Let each service set its own timeout%#NeoteaText#                                                   %#NeoteaDim#?  keys  
+== title %#NeoteaText#  %#NeoteaBadge2# H %#NeoteaMuted# Harbor  %#NeoteaDim#/  %#NeoteaBright#Let each service set its own timeout%#NeoteaText#                                                  %#NeoteaDim#g?  keys  
 == composer
     ╭──────────────────────────────────────────────────────────────────────────────────────────────────────╮  |4-316:NeoteaBorder
     │                                                                                                      │  |108-112:NeoteaBorder 4-8:NeoteaBorder
@@ -113,7 +113,7 @@
   |
   neotea                             offline    |0-5:NeoteaBold 37-46:NeoteaAmber 5-8:NeoteaMuted
   |
-  +  New thread                          gn    |2-15:NeoteaMuted 41-43:NeoteaDim
+  +  New thread                          \n    |2-15:NeoteaMuted 41-43:NeoteaDim
                                                |
    R  recipes                            3m    |2-5:NeoteaBadge1 41-43:NeoteaMuted 5-13:NeoteaMuted
   Keep recipes readable when offline           |2-36:NeoteaMuted
@@ -168,7 +168,7 @@
   |
   neotea                          connecting    |0-5:NeoteaBold 34-46:NeoteaDim 5-8:NeoteaMuted
   |
-  +  New thread                          gn    |2-15:NeoteaMuted 41-43:NeoteaDim
+  +  New thread                          \n    |2-15:NeoteaMuted 41-43:NeoteaDim
                                                |
    R  recipes                            3m    |2-5:NeoteaBadge1 41-43:NeoteaMuted 5-13:NeoteaMuted
   Keep recipes readable when offline           |2-36:NeoteaMuted
