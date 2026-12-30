@@ -44,6 +44,11 @@ local function card(ctx, t)
   }
 end
 
+-- The row that opens and closes a fold.
+local function header(ctx, action, title, count, open)
+  return line(ctx, action, { action }, { { title, "NeoteaMuted" } }, { { count .. (open and "  ⌄" or "  ›"), "NeoteaMuted" } })
+end
+
 -- A machine that is not online: its name and state, and what to do about it.
 local function problem(ctx, m)
   local rows = { { { " " }, unpack(draw.spread(ctx.width - 1, { { " ▤  " .. draw.line(m.name), "NeoteaMuted" } },
@@ -70,22 +75,29 @@ function M.render(ctx)
   for _, m in ipairs(ctx.several and ctx.machines or {}) do
     if m.status ~= "online" then vim.list_extend(rows, problem(ctx, m)) end
   end
-  local settled = {}
-  for _, t in ipairs(ctx.threads) do
-    if t.settled then settled[#settled + 1] = t else vim.list_extend(rows, card(ctx, t)) end
+  local working, settled = ctx.sections.working, ctx.sections.settled
+  for _, t in ipairs(ctx.sections.active) do vim.list_extend(rows, card(ctx, t)) end
+  local folds = {}
+  if #working > 0 then
+    folds[1] = header(ctx, "working", "Working", #working, ctx.show_working)
+    for _, t in ipairs(working) do
+      -- The open thread stays in sight when the fold is closed.
+      if ctx.show_working or (ctx.thread and ctx.thread.id == t.id) then vim.list_extend(folds, card(ctx, t)) end
+    end
   end
   if #settled > 0 then
-    if not ctx.show_settled then
-      while #rows < ctx.height - 2 do rows[#rows + 1] = {} end
-    end
-    rows[#rows + 1] = line(ctx, "settled", { "settled" }, { { "Settled", "NeoteaMuted" } },
-      { { #settled .. (ctx.show_settled and "  ⌄" or "  ›"), "NeoteaMuted" } })
+    folds[#folds + 1] = header(ctx, "settled", "Settled", #settled, ctx.show_settled)
     for _, t in ipairs(ctx.show_settled and settled or {}) do
-      rows[#rows + 1] = line(ctx, t.id, { "open", t.id },
+      folds[#folds + 1] = line(ctx, t.id, { "open", t.id },
         { format.badge(t.project), { " " .. draw.line(t.title), "NeoteaMuted" } },
         { ctx.several and t.host and { draw.line(t.host) .. "  ", "NeoteaDim" } or { "" }, { format.age(t.activity_at), "NeoteaDim" } })
     end
   end
+  -- The folds sit at the bottom of the window when there is room.
+  if #folds > 0 then
+    while #rows + #folds < ctx.height - 1 do rows[#rows + 1] = {} end
+  end
+  vim.list_extend(rows, folds)
   rows[#rows + 1] = {}
   return rows
 end

@@ -32,6 +32,7 @@ local list = {
   { "composer.effort", "ge", "choose the effort", "sci" },
   { "composer.mode", "ga", "choose the permission mode", "sci" },
   { "thread.settle", "x", "settle the thread, or bring it back", "sc" },
+  { "working", "gw", "show or hide working threads", "sci" },
   { "settled", "gh", "show or hide settled threads", "sci" },
   { "earlier", "gp", "load earlier messages", "sc" },
   { "diff.toggle", "gd", "open the thread's changes in a diff buffer", "sci" },

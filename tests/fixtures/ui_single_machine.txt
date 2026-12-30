@@ -39,16 +39,7 @@
   Write the style guide                        |2-23:NeoteaMuted
   ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
                                                |
-                                               |
-   R  recipes                     ● Working    |2-5:NeoteaBadge1 34-45:NeoteaBlue 5-13:NeoteaMuted
-  Test the importer                            |2-19:NeoteaBright
-  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
-                                               |
-                                               |
-   TM  trail-maps                 ● Working    |2-6:NeoteaBadge3 34-45:NeoteaBlue 6-17:NeoteaMuted
-  Speed up the trail search                    |2-27:NeoteaBright
-  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
-                                               |
+  Working                              2  ›    |2-9:NeoteaMuted 39-45:NeoteaMuted
   Settled                             39  ›    |2-9:NeoteaMuted 38-45:NeoteaMuted
   |
 == title %#NeoteaText#  %#NeoteaBadge1# R %#NeoteaMuted# recipes  %#NeoteaDim#/  %#NeoteaBright#Keep recipes readable when offline%#NeoteaText#                                                    %#NeoteaDim#?  keys  
@@ -103,16 +94,7 @@
   Write the style guide                        |2-23:NeoteaMuted
   ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
                                                |
-                                               |
-   R  recipes                     ● Working    |2-5:NeoteaBadge1 34-45:NeoteaBlue 5-13:NeoteaMuted
-  Test the importer                            |2-19:NeoteaBright
-  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
-                                               |
-                                               |
-   TM  trail-maps                 ● Working    |2-6:NeoteaBadge3 34-45:NeoteaBlue 6-17:NeoteaMuted
-  Speed up the trail search                    |2-27:NeoteaBright
-  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
-                                               |
+  Working                              2  ›    |2-9:NeoteaMuted 39-45:NeoteaMuted
   Settled                             39  ›    |2-9:NeoteaMuted 38-45:NeoteaMuted
   |
 == title %#NeoteaText#  %#NeoteaBadge2# H %#NeoteaMuted# Harbor  %#NeoteaDim#/  %#NeoteaBright#Let each service set its own timeout%#NeoteaText#                                                   %#NeoteaDim#?  keys  
@@ -167,16 +149,7 @@
   Write the style guide                        |2-23:NeoteaMuted
   ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
                                                |
-                                               |
-   R  recipes                     ● Working    |2-5:NeoteaBadge1 34-45:NeoteaBlue 5-13:NeoteaMuted
-  Test the importer                            |2-19:NeoteaBright
-  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
-                                               |
-                                               |
-   TM  trail-maps                 ● Working    |2-6:NeoteaBadge3 34-45:NeoteaBlue 6-17:NeoteaMuted
-  Speed up the trail search                    |2-27:NeoteaBright
-  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
-                                               |
+  Working                              2  ›    |2-9:NeoteaMuted 39-45:NeoteaMuted
   Settled                             39  ›    |2-9:NeoteaMuted 38-45:NeoteaMuted
   |
 == title %#NeoteaText#  %#NeoteaBadge2# H %#NeoteaMuted# Harbor  %#NeoteaDim#/  %#NeoteaBright#Let each service set its own timeout%#NeoteaText#                                %#NeoteaAmber#Version 9 is not supported  
@@ -231,16 +204,7 @@
   Write the style guide                        |2-23:NeoteaMuted
   ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
                                                |
-                                               |
-   R  recipes                     ● Working    |2-5:NeoteaBadge1 34-45:NeoteaBlue 5-13:NeoteaMuted
-  Test the importer                            |2-19:NeoteaBright
-  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
-                                               |
-                                               |
-   TM  trail-maps                 ● Working    |2-6:NeoteaBadge3 34-45:NeoteaBlue 6-17:NeoteaMuted
-  Speed up the trail search                    |2-27:NeoteaBright
-  ▤ devbox                                ✻    |2-12:NeoteaMuted 44-47:NeoteaClaude
-                                               |
+  Working                              2  ›    |2-9:NeoteaMuted 39-45:NeoteaMuted
   Settled                             39  ›    |2-9:NeoteaMuted 38-45:NeoteaMuted
   |
 == title %#NeoteaText#  %#NeoteaBadge2# H %#NeoteaMuted# Harbor  %#NeoteaDim#/  %#NeoteaBright#Let each service set its own timeout%#NeoteaText#                                                %#NeoteaAmber#connecting  

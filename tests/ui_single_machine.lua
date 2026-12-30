@@ -1,6 +1,6 @@
 -- With one machine, the screen is what it was before there could be several. The recording in
 -- tests/fixtures/ui_single_machine.txt was made with the code of that time: text and highlight of every row of the
--- thread list, the title bar, the message box and the card. GOLDEN=write records it anew.
+-- thread list, the title bar, the message box and the card. The Working fold came later. GOLDEN=write records it anew.
 local t = dofile("tests/ui_helper.lua")
 local path = "tests/fixtures/ui_single_machine.txt"
 

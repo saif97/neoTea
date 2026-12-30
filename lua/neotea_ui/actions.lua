@@ -118,21 +118,26 @@ end
 
 local function step_thread(ui, step)
   local S, ids, at = ui.state, {}, nil
-  for _, t in ipairs(screen.threads(S)) do
-    if t.id == S.id or not t.settled or S.show_settled then ids[#ids + 1] = t.id end
-    if t.id == S.id then at = #ids end
+  local sections = screen.sections(screen.threads(S))
+  for _, name in ipairs({ "active", "working", "settled" }) do
+    for _, t in ipairs(sections[name]) do
+      if t.id == S.id or name == "active" or S["show_" .. name] then ids[#ids + 1] = t.id end
+      if t.id == S.id then at = #ids end
+    end
   end
   if #ids > 0 then A.open(ui, ids[at and (at - 1 + step) % #ids + 1 or 1]) end
 end
 A["thread.next"] = function(ui) step_thread(ui, 1) end
 A["thread.previous"] = function(ui) step_thread(ui, -1) end
 
-function A.settled(ui)
-  local S = ui.state
-  S.show_settled = not S.show_settled
-  screen.redraw(ui.state)
-  if S.show_settled then layout.reveal(S, "sidebar", "settled", true) end
+local function toggle(ui, name)
+  local S, flag = ui.state, "show_" .. name
+  S[flag] = not S[flag]
+  screen.redraw(S)
+  if S[flag] then layout.reveal(S, "sidebar", name, true) end
 end
+function A.working(ui) toggle(ui, "working") end
+function A.settled(ui) toggle(ui, "settled") end
 
 A["thread.settle"] = function(ui)
   local S = ui.state

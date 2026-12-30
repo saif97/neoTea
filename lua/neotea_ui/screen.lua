@@ -114,6 +114,16 @@ function M.threads(S)
   return vim.tbl_filter(function(t) return t.environment == only.id end, all)
 end
 
+-- `threads` as the list groups them: active, working and settled. Whether a thread on a machine that is not
+-- online still works is unknown, so it stays with the active ones.
+function M.sections(threads)
+  local active, working, settled = {}, {}, {}
+  for _, t in ipairs(threads) do
+    table.insert(t.settled and settled or t.status == "working" and M.live(t) and working or active, t)
+  end
+  return { active = active, working = working, settled = settled }
+end
+
 -- The open thread's machine. Without a thread, the one that is best connected.
 local function connection(thread)
   local best
@@ -125,7 +135,7 @@ local function connection(thread)
 end
 
 local function context(S, name, extra)
-  local win, thread = S.win[name], M.thread(S)
+  local win, thread, threads = S.win[name], M.thread(S), M.threads(S)
   local machines = M.machines()
   local down = {}
   for _, m in ipairs(machines) do down[m.id] = m.status ~= "online" end
@@ -133,14 +143,14 @@ local function context(S, name, extra)
   local live = not (#machines > 1 and thread and down[thread.environment])
   if S.was_live ~= live then S.cache, S.was_live = {}, live end
   return vim.tbl_extend("force", {
-    thread = thread, threads = M.threads(S), connection = connection(thread),
+    thread = thread, threads = threads, sections = M.sections(threads), connection = connection(thread),
     machines = machines, several = #machines > 1, machine = M.only(S),
     -- Whether what we know of a thread is current. With one machine it always is, as far as the screen can tell.
     live = function(t) return not (#machines > 1 and t and down[t.environment]) end,
     missing = not thread and S.id ~= nil and S.seen == S.id, creating = not thread and S.id ~= nil and S.seen ~= S.id,
     width = win and api.nvim_win_get_width(win), height = win and api.nvim_win_get_height(win),
     pad = S.pad, text_width = S.text_width, compact = S.compact,
-    focused = win == api.nvim_get_current_win(), hover = S.hover, show_settled = S.show_settled,
+    focused = win == api.nvim_get_current_win(), hover = S.hover, show_working = S.show_working, show_settled = S.show_settled,
     draft_empty = layout.is_empty(S.buf.input), stats = S.stats, cache = S.cache, strip = S.strip,
     attachments = drafts.attachments(S.id or ""),
     picks = function(entry, question) return M.picks(S, entry, question) end,

@@ -119,6 +119,7 @@ The name in the last column is what you use to change a key. A name with a dot i
 | `ge` | Choose the effort | `composer.effort` |
 | `ga` | Choose the permission mode | `composer.mode` |
 | `x` | Settle the thread, or bring it back | `thread.settle` |
+| `gw` | Show or hide working threads. The open thread always shows | `working` |
 | `gh` | Show or hide settled threads | `settled` |
 | `gp` | Load earlier messages | `earlier` |
 | `gd` | Open the thread's changes in a diff buffer | `diff.toggle` |
@@ -267,6 +268,8 @@ action  = { "open", thread_id }  -- a name from actions.lua with its arguments, 
 | Field | What it is |
 |---|---|
 | `thread`, `threads` | Data from the API in [SPEC.md](SPEC.md). `threads` are the ones in the list: all, or one machine's |
+| `sections` | The same threads in three lists: `active`, `working` and `settled` |
+| `show_working`, `show_settled` | Whether each fold is open |
 | `machines`, `machine`, `several` | The API's machines. A `status` other than `online` is `connecting`, `offline` or `unpaired`. The one shown in the list, or nil for all. Whether there are several |
 | `live(thread)` | False for a thread on a machine that is not online, when there are several. What you know of it is old |
 | `connection` | The open thread's environment, or the best connected one |
