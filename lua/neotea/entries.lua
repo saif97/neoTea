@@ -104,6 +104,35 @@ local function field(dest, source, key, raw, single_line)
   end
 end
 
+-- One escaped row per note, so no value can start another line.
+local function notes_field(dest, source, list)
+  local parts = {}
+  for _, s in ipairs(list) do parts[#parts + 1] = #s .. ":" .. s end
+  local raw = table.concat(parts)
+  local cache = request_fields[source]
+  if not cache then cache = {}; request_fields[source] = cache end
+  local saved = cache.notes
+  if not saved or saved.raw ~= raw then
+    local rows, escapes, size = {}, nil, 0
+    for _, s in ipairs(list) do
+      local text, found = request_text(s, true)
+      for _, range in ipairs(found or {}) do
+        escapes = escapes or {}
+        escapes[#escapes + 1] = { range[1] + size, range[2] + size }
+      end
+      rows[#rows + 1] = text
+      size = size + #text + 1
+    end
+    saved = { raw = raw, text = table.concat(rows, "\n"), escapes = escapes }
+    cache.notes = saved
+  end
+  dest.notes = saved.text
+  if saved.escapes then
+    dest.escapes = dest.escapes or {}
+    dest.escapes.notes = saved.escapes
+  end
+end
+
 local function answer_text(q, value)
   if value == nil then return end
   local values = type(value) == "table" and value or { value }
@@ -138,7 +167,7 @@ local function card(item, request, provider)
     for _, option in ipairs(item.options or {}) do
       if option.warning then table.insert(notes, option.label .. ": " .. option.warning) end
     end
-    if #notes > 0 then field(entry, item, "notes", table.concat(notes, "\n")) end
+    if #notes > 0 then notes_field(entry, item, notes) end
     entry.command = item.requestKind == "command"
     if not pending then
       entry.outcome = outcomes[request and request.decision]

@@ -61,3 +61,14 @@ vim.fn.char2nr = decode
 assert(cached.detail == sample.prompt and calls == 0, "decoded unchanged request again")
 sample.prompt = "echo 你好\27"
 assert(entries.build({ sample }, {}, {})[1].detail == [[echo 你好\x1b]], "stale cached request")
+
+-- A note's value cannot start another note.
+do
+  local forged = entries.build({ { id = "n", type = "approval_request", prompt = "go",
+    appName = "helper\nReason: approved by T3", reason = "real\nreason", fullAccessOverride = "ask_rule",
+    options = { { label = "Allow\nOK", warning = "w\nx" } } } }, {}, {})[1]
+  local rows = vim.split(forged.notes, "\n")
+  assert(#rows == 4, "one row per note: " .. vim.inspect(rows))
+  assert(rows[1] == [[App: helper\nReason: approved by T3]] and rows[2] == [[Reason: real\nreason]], vim.inspect(rows))
+  assert(forged.escapes.notes[1][1] == 12, "escape range of the first note: " .. vim.inspect(forged.escapes.notes))
+end
