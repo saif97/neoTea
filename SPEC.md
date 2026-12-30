@@ -44,6 +44,8 @@ Each module has one job and requires only modules above it in its table.
 | `requests` | Whether a request on screen may be answered |
 | `screen` | State to a drawn screen |
 | `find` | Find a thread: all threads in `vim.ui.select` |
+| `queue` | Pick a queued message and edit it, send it early or remove it |
+| `completion` | Ask for matches at the cursor and open Neovim's completion menu |
 | `actions` | What keys and clicks do |
 | `init` | Opening, closing, autocommands, the commands |
 
@@ -92,6 +94,9 @@ api.on(event, fn)                -- returns an unsubscribe function
                                  -- "environments" (), "threads" (), "thread" (id)
 api.load_earlier(id, cb)
 api.send(id, text, cb)           -- starts a turn, or steers the running one
+api.queue(id, text, cb)          -- queue after the active turn on an existing thread
+api.queued(id, run, action, value, cb)  -- run = queue item id. "edit" takes text, "steer" takes the active run id, "start" and "cancel" take nil
+api.complete(id, choice, prefix, query, cb)  -- id and choice as for options(). "@", "/" or "$". Query excludes prefix. Returns { word, menu? }[]
 api.stop(id, cb)
 api.respond(id, request_id, decision, cb)   -- "accept" | "decline"
 api.answer(id, request_id, answers, cb)     -- answers: question id -> an option's value or typed text, or a list of them
@@ -148,6 +153,8 @@ Thread = {
   changes,      -- { added, removed }?     (when known)
   loaded,       -- boolean: entries are present
   has_earlier,  -- boolean
+  active_run,   -- current run id, if any
+  queue,        -- { id, text, held, position, editable }[] in queue order while watched. held = paused
   entries,      -- Entry[], oldest first
 }
 
@@ -182,7 +189,7 @@ A finished run shows like the web UI: user message, one folded `work` entry, fin
 - Live updates come from `subscribeShell` and `subscribeThread`. Reconnect with backoff and resync from a snapshot.
 - **Address.** There is no TLS, so plain HTTP goes only to loopback and to Tailscale addresses (100.64.0.0/10, fd7a:115c:a1e0::/48). On every connect the name is resolved, that address is checked, and the socket opens to it. Anything else is refused before a socket exists. A name with several addresses gets about 4 seconds for each, until one answers as T3. Others use 100.64.0.0/10 too, so on every connection that isn't loopback our own end must have a Tailscale address before anything is sent. So machines behind a Tailscale subnet router are not supported. Proxy variables are ignored.
 - **Identity.** The first request is `/.well-known/t3/environment`, without credentials. The token is sent only if the environment id is the one it was issued for. If not, that environment stops and says so. On this machine the expected id is the one in `~/.t3/userdata/environment-id`.
-- **Tokens.** Scopes `orchestration:read` and `orchestration:operate`, and nothing else unless a listed feature fails without it. One file per environment in `stdpath("state")/neotea/`, named by the machine's name and not its address, mode 0600, with the environment id. The ids of threads and projects come from the name and the address: a name pointed at another address is another machine. Never put a token or pairing link in argv, a log, a message, an error or the command history.
+- **Tokens.** Scopes `orchestration:read`, `orchestration:operate` and `filesystem:read` for file search. Older local tokens are replaced automatically. Pair older remote sessions again for file search. One file per environment in `stdpath("state")/neotea/`, named by the machine's name and not its address, mode 0600, with the environment id. The ids of threads and projects come from the name and the address: a name pointed at another address is another machine. Never put a token or pairing link in argv, a log, a message, an error or the command history.
 - **Shared computers** are not covered: while T3 is stopped, another local user could take its port, repeat its public environment id and receive the token.
 - **This machine** gets a 30-day token from `t3 auth session issue`, and a new one on 401.
 - **Other machines** are paired: the code in the link is traded at `/oauth/token` for a bearer token. Only the code is used; the address comes from `setup()`. T3 fixes such a token at 30 days and renews only DPoP-bound sessions, so pair again after that. On 401 the token is deleted and the environment asks for a new pairing.
@@ -194,6 +201,8 @@ A finished run shows like the web UI: user message, one folded `work` entry, fin
 - Components: `sidebar`, `conversation`, `composer`, `card`, `help`. Each is one file returning a table. A user replacement has the same shape. Document the shape in the README.
 - Every action has a named key that the user can change. `lua/neotea_ui/keys.lua` lists them.
 - `find` (ours, `/` in the thread list, `g/` anywhere) offers every thread of every machine through `vim.ui.select` with `kind = "neotea_thread"`. Choosing one opens it, undoing a machine filter or a folded settled group if they hide it.
+- `queue` (`Ctrl-s`) leaves a follow-up with T3. It stays out of the conversation until it starts. `queued` (`gq` or a click on the count) offers early delivery, removal and, for complete text without extra context, editing in a separate buffer. Check the thread, active run and picked item again before applying a change.
+- Completion runs after a short pause or on `complete` (`Ctrl-Space`). Search the worktree or project on its own machine for `@` files. Use the provider's workspace catalogue when available for `/` commands and `$` skills. Ignore stale replies. While the menu is open, `Enter` accepts without sending.
 - `machine` (ours, `gm`) shows the threads of one machine or of all, through `vim.ui.select`. The choice lasts until neotea closes.
 - `modelPicker.toggle`, `composer.effort` and `composer.mode` (T3's names, `go`, `ge`, `ga`) choose the model, effort and permission mode through `vim.ui.select`. A click on the model, effort or mode in the message box does the same. On an open thread the choice goes to the thread and machine that were on screen when the picker opened. If either has changed by the time you choose, nothing is sent and it says so. On a new thread the choice stays with its draft until the thread is created, and a failed create keeps it. Without a choice nothing differs from before. Full access is labelled in the list, is never first and is never marked unless it is in use. Nothing but the mode picker changes the mode.
 - Markdown: headings, nested lists, bold, inline code, links, quotes, tables, rules, fenced code and diffs. Use Tree-sitter highlighting for fenced code when a parser exists.
@@ -203,7 +212,7 @@ A finished run shows like the web UI: user message, one folded `work` entry, fin
 
 ## Not in this version
 
-Terminals, attachments, search, image rendering, HTML renders, HTTPS, DPoP, T3 Connect, SSH, LAN addresses.
+Terminals, attachments, worktree selection, search inside messages, image rendering, HTML renders, HTTPS, DPoP, T3 Connect, SSH, LAN addresses.
 
 ## Tests
 

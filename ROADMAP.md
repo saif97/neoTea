@@ -4,23 +4,25 @@ neotea aims for T3 Code's everyday features, done the Neovim way. It does not co
 
 ## Works today
 
-Several machines over Tailscale in one list, live threads, streaming, send and steer, stop, approve and decline, questions, new thread, model, effort and permission mode, settle, earlier messages, step output, send a selection, thread diff.
+- List several machines over Tailscale and find a thread with `vim.ui.select`.
+- Start a thread, choose the model, effort and permission mode, and settle the thread.
+- Follow live replies, load earlier messages, inspect step output and review the thread diff.
+- Send a selection, complete `@` files, `/` commands and `$` skills, and steer or stop the agent.
+- Queue a follow-up, edit it, send it early or remove it.
+- Approve or decline requests and answer questions.
 
-## Next: daily use
+## Next: working on code
 
-1. **Find a thread**: through `vim.ui.select`, so it uses the picker the user already has.
-2. **Queue a message**: hold a follow-up for the next turn, and edit or send it early.
-3. **Composer completion**: `@` files, `/` commands and `$` skills, through Neovim's own completion.
-4. **Attachments**: files, and images from the clipboard.
+1. **Bring your own tools** to open a diff, a project or a file.
+2. **Plan mode** to read a plan, then accept it or ask for changes.
+3. **Rewind** to edit an earlier message, with or without reverting files.
+4. **Commit, push and pull requests** from a thread.
 
-## Then: working on code
+## Needs discussion
 
-5. **Bring your own tools**: let users choose what opens a diff, a project or a file, such as their diff plugin or another editor.
-6. **Plan mode**: read a plan, then accept it or ask for changes.
-7. **Worktrees and branches**: choose where a new thread runs, and open its folder in Neovim.
-8. **Terminals**: open a thread's terminals in Neovim.
-9. **Rewind**: edit an earlier message, with or without reverting files.
-10. **Commit, push and pull requests** from a thread.
+- How should we attach files and images from the clipboard?
+- How should we choose a worktree and branch for a new thread and open its folder in Neovim?
+- How should we open a thread's terminals in Neovim?
 
 ## Later
 

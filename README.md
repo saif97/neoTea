@@ -55,6 +55,8 @@ Then pair with each other machine:
 
 A pairing lasts 30 days. `:checkhealth neotea` says when to pair again.
 
+File search with `@` needs `filesystem:read`. If you paired before file search was added, repeat steps 2 and 3 for that machine. neotea replaces older local tokens automatically.
+
 neotea has no TLS. It only connects to this machine and to Tailscale addresses, where Tailscale encrypts the traffic.
 
 ### Using them
@@ -91,7 +93,10 @@ The name in the last column is what you use to change a key. A name with a dot i
 |---|---|---|
 | `Tab`, `Shift-Tab` | Next or previous area | `workspace.focusNext`, `workspace.focusPrevious` |
 | `i` | Write a message | `write` |
-| `Enter` | Send, in the message box | `send` |
+| `Enter` | Send, or accept a completion while the menu is open | `send` |
+| `Ctrl-s` | Queue the message for the next turn | `queue` |
+| `gq` | Edit, send or remove a queued message | `queued` |
+| `Ctrl-Space` | Ask for completions in insert mode | `complete` |
 | `Ctrl-j`, `Shift-Enter` | New line in the message | `newline` |
 | `Esc` | Back to the conversation | `leave` |
 | `Enter` | Open, unfold or pick what is under the cursor | `activate` |
@@ -123,6 +128,18 @@ The mouse works too: click a thread, a button, an option or a folded step. `gx` 
 To answer a question, press `Enter` on an option. If there are several questions, press `a` when you are done.
 
 Your draft stays with its thread, and a failed send puts the text back. Drafts are lost when you quit Neovim.
+
+## Queued messages
+
+`Enter` starts a turn or steers the agent while it works. Use `Ctrl-s` to give T3 a follow-up for after the current turn. Send the first message of a new thread with `Enter`.
+
+Press `gq` or click the queued count above the message box. Pick a message, then **Steer now** if the agent is working, **Start now** if it is idle, or **Remove**. **Edit** opens plain text in a separate window and keeps your draft. Save with `Ctrl-s` or cancel with `q` in normal mode.
+
+## Completion
+
+Start a word with `@` for files, `/` for commands or `$` for skills. neotea asks the thread's machine, using its worktree or project folder and the chosen provider. Completing a file inserts its path as text.
+
+Neovim's menu opens as you type. `Ctrl-Space` asks again and shows any error. Use `Ctrl-n` and `Ctrl-p` to choose, `Enter` to accept without sending, or `Ctrl-e` to dismiss.
 
 ## Model, effort and permission mode
 
