@@ -102,6 +102,9 @@ The name in the last column is what you use to change a key. A name with a dot i
 | `j`, `k` | Move in the thread list | `down`, `up` |
 | `gn` | New thread | `chat.new` |
 | `gm` | Show the threads of one machine, or of all | `machine` |
+| `go` | Choose the model | `modelPicker.toggle` |
+| `ge` | Choose the effort | `composer.effort` |
+| `ga` | Choose the permission mode | `composer.mode` |
 | `x` | Settle the thread, or bring it back | `thread.settle` |
 | `gh` | Show or hide settled threads | `settled` |
 | `gp` | Load earlier messages | `earlier` |
@@ -118,6 +121,17 @@ The mouse works too: click a thread, a button, an option or a folded step. `gx` 
 To answer a question, press `Enter` on an option. If there are several questions, press `a` when you are done.
 
 Your draft stays with its thread, and a failed send puts the text back. Drafts are lost when you quit Neovim.
+
+## Model, effort and permission mode
+
+`go`, `ge` and `ga` open your own picker, because neotea uses `vim.ui.select`. A click on the model, the effort or the mode in the message box opens the same one.
+
+- It offers what T3 offers on that thread's machine: no hidden models, no providers that are off or not ready, and only the effort levels the model has.
+- The one in use is marked `●`. The permission modes start with the safest. Full access says that the agent runs commands and edits files without asking, and is never chosen for you.
+- On an open thread the choice goes to that thread, on that machine, right away. If you have moved to another thread or machine before you choose, nothing is sent and neotea says so.
+- T3 refuses some changes, such as another provider or another permission mode while the agent is working. neotea shows its reason.
+- For a new thread, choose before you send the first message. The choice stays with the draft. Without one, T3's defaults apply, as before.
+- Another model keeps the effort if it has it, and says when it does not. Only `ga` ever changes the permission mode.
 
 ## Changes
 
