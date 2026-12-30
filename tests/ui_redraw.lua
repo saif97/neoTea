@@ -52,6 +52,47 @@ n:lua("api.stream('long', '\\n\\nparagraph 9')")
 n:settle()
 t.equal(n:lua(at_end), true, "follows again")
 
+-- Scrolling stops at the end, and the frame of the message box counts what is hidden below
+local below = "local w, b = ui.state.win.conversation, ui.state.buf.conversation return vim.api.nvim_buf_line_count(b) - vim.fn.line('w$', w)"
+local filled = "local i = vim.fn.getwininfo(ui.state.win.conversation)[1] return vim.api.nvim_buf_line_count(i.bufnr) - i.topline + 1 >= i.height"
+n:lacks("composer", "more line", "nothing is hidden at the end")
+for _, keys in ipairs({ "<C-e>", "zt", "<C-f>", "<C-d>" }) do
+  n:keys("G", keys)
+  t.equal(n:lua(filled), true, keys .. " leaves no empty rows below the end")
+end
+local function wheel(way, times)
+  for _ = 1, times do n:mouse(way, { 10, 60 }, "wheel") end
+end
+n:keys("G", "i")
+wheel("up", 5)
+n:has("composer", ("↓ %d more lines"):format(n:lua(below)), "the count while scrolled up")
+n:lua("api.stream('long', '\\n\\nbelow the window')")
+n:settle()
+n:has("composer", ("↓ %d more lines"):format(n:lua(below)), "the count grows with a reply")
+wheel("down", 15)
+t.equal({ n:lua(filled), n:lua(below) }, { true, 0 }, "the wheel stops at the end")
+n:lacks("composer", "more line", "the count goes at the end")
+n:lua("api.stream('long', '\\n\\nafter the wheel')")
+n:settle()
+t.equal(n:lua(at_end), true, "the wheel at the end follows again")
+n:keys("<Esc>", "<Esc>")
+wheel("up", 3)
+wheel("down", 5)
+n:keys("5k")
+before = n:lua(view)
+n:lua("api.stream('long', '\\n\\nwhile reading')")
+n:settle()
+t.equal(n:lua(view), before, "moving the cursor away from the end stops following")
+n:click("composer", "more line")
+t.equal(n:lua(at_end), true, "a click on the count goes to the end")
+n:lua("vim.o.lines = 30")
+n:settle()
+n:keys("<Esc>", "<Esc>", "G", "3k")
+n:lua("vim.o.lines = 45")
+n:settle()
+t.equal(n:lua(filled), true, "a taller window is filled")
+n:keys("G")
+
 -- Another tab: nothing is drawn, and it catches up on return
 n:lua("vim.cmd('tabnext')")
 n:lua("api.stream('long', '\\n\\nparagraph 10')")
