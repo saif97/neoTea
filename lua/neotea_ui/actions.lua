@@ -164,7 +164,7 @@ function A.machine(ui)
     if not choice or ui.state ~= S or not screen.on_screen(S) then return end
     S.machine = choice.id
     screen.redraw(S)
-    layout.reveal(S, "sidebar", "machine", true)
+    layout.reveal(S, "sidebar", "machine")
   end)
 end
 
