@@ -6,7 +6,7 @@ return { check = function()
     health.error("The t3 command is missing. neotea needs it to sign in on this machine")
   end
   -- With neotea closed nothing is connected, so connect for the check only.
-  local closed = all(function(e) return e.status == "offline" and not e.message end)
+  local closed = not api.started()
   if closed then api.start() end
   vim.wait(5000, function() return all(function(e) return e.status ~= "connecting" end) end, 50)
   for _, e in ipairs(api.environments()) do

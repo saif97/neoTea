@@ -193,6 +193,8 @@ function M.environments()
   end, environments)
 end
 
+function M.started() return started end
+
 function M.start()
   started = true
   configure()

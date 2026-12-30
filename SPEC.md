@@ -78,6 +78,7 @@ Commands: `:Neotea` (open or focus), `:NeoteaSend` (takes a range: attach the se
 ```lua
 api.start()                      -- connect; safe to call twice
 api.shutdown()                   -- close sockets, timers and jobs
+api.started()                    -- whether start() ran and shutdown() has not
 api.environments()               -- Environment[] in the order of setup()
 api.pair(environment_id, link, cb)  -- trade a link from `t3 pair` for a token, then connect
 api.threads()                    -- Thread[] of all environments, newest activity first; no subagent, archived or deleted threads

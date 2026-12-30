@@ -304,6 +304,7 @@ end
 
 function M.start() M.calls[#M.calls + 1] = { name = "start" } end
 function M.shutdown() listeners = {} end
+function M.started() return true end
 function M.environments() return environments end
 function M.pair(environment_id, link, cb) call("pair", { environment_id, link }, cb) end
 function M.threads()
