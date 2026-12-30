@@ -39,7 +39,7 @@ end
 
 thread("t1", 1, "Keep recipes readable when offline", {
   activity_at = now - 180, context = { used = 84000, max = 1000000 }, changes = { added = 148, removed = 36 }, entries = {
-    { kind = "user", id = "t1u", text = "recipes go blank when i lose signal. can we keep them around?", at = now - 300, attachments = 0 },
+    { kind = "user", id = "t1u", text = "recipes go blank when i lose signal. can we keep them around?", at = now - 300, attachments = {} },
     { kind = "work", id = "t1w", running = false, seconds = 48, steps = {
       { kind = "read", label = "Read src/recipes/page.ts", status = "completed" },
       { kind = "read", label = "Read src/recipes/api.ts", status = "completed", detail = "export function load(id) {\n  return get(id)\n}" },
@@ -80,7 +80,7 @@ All 42 tests pass. Pictures still need a connection. Should I save those too?]] 
 
 thread("t2", 2, "https://example.com/gpx add an elevation chart", {
   status = "done", activity_at = now - 3600, changes = { added = 412, removed = 58 }, context = { used = 210000, max = 1000000 }, entries = {
-    { kind = "user", id = "t2u", at = now - 4000, attachments = 2,
+    { kind = "user", id = "t2u", at = now - 4000, attachments = { { name = "screenshot.png", size = 123456, kind = "image" }, { name = "notes.txt", size = 2048, kind = "file" } },
       text = "https://example.com/gpx add an elevation chart to each trail, so i can see where the climbs are" },
     { kind = "work", id = "t2w", running = false, seconds = 362, steps = {
       { kind = "tool", label = "Fetched example.com/gpx", status = "completed" },
@@ -108,7 +108,7 @@ local approval = { kind = "approval", id = "t3q", request_id = "r1", title = "Cl
 thread("t3", 3, "Let each service set its own timeout", {
   status = "needs", activity_at = now - 82800, host = "buildbox", branch = "service-timeouts", worktree = true, pr = 57,
   changes = { added = 96, removed = 14 }, context = { used = 52000, max = 1000000 }, entries = {
-    { kind = "user", id = "t3u", text = "let me set a timeout for each service", at = now - 83000, attachments = 0 },
+    { kind = "user", id = "t3u", text = "let me set a timeout for each service", at = now - 83000, attachments = {} },
     { kind = "work", id = "t3w", running = false, seconds = 160, steps = {
       { kind = "edit", label = "Edited internal/config/service.go", status = "completed" },
       { kind = "edit", label = "Edited internal/proxy/dial.go", status = "completed" },
@@ -121,7 +121,7 @@ thread("t3", 3, "Let each service set its own timeout", {
 })
 
 thread("t4", 1, "Choose how updates reach the app", { status = "needs", provider = "codex", model = "GPT-6 Codex", effort = "xhigh", entries = {
-  { kind = "user", id = "t4u", text = "plan the live updates", at = now - 500, attachments = 0 },
+  { kind = "user", id = "t4u", text = "plan the live updates", at = now - 500, attachments = {} },
   { kind = "question", id = "t4q", request_id = "r2", pending = true, questions = {
     { id = "transport", header = "Transport", text = "Which **transport** should we use?", multiple = false, options = {
       { label = "WebSocket", description = "Instant, but one more thing to keep running", value = "websocket-value" }, { label = "Polling", description = "Simple, but a little behind", value = "polling-value" } } },
@@ -137,7 +137,7 @@ thread("t5", 4, "Pick a colour for the header", { status = "needs", entries = {
 } })
 
 thread("t6", 4, "Deploy the gallery", { status = "failed", effort = "low", entries = {
-  { kind = "user", id = "t6u", text = "deploy it", at = now - 90000, attachments = 0 },
+  { kind = "user", id = "t6u", text = "deploy it", at = now - 90000, attachments = {} },
   { kind = "note", id = "t6n", text = "Context compacted (189K → 9.8K)" },
   { kind = "error", id = "t6e", title = "Provider error", text = "The model is overloaded. Try again in a minute." },
   { kind = "note", id = "t6s", text = "Stopped" },
@@ -193,12 +193,12 @@ no language: 日本語のテキスト and Ünïcödé
 
 Averyveryverylongwordwithoutanyspacesinitatallthatkeepsgoingandgoinguntilitiswiderthantheconversationcolumnofanywindowsizewetest.]]
 thread("t7", 1, "Write the style guide", { effort = "high", entries = {
-  { kind = "user", id = "t7u", at = now - 700, attachments = 0, text = "show me `everything`\n```lua\nprint('typed')\n```" },
+  { kind = "user", id = "t7u", at = now - 700, attachments = {}, text = "show me `everything`\n```lua\nprint('typed')\n```" },
   { kind = "assistant", id = "t7a", streaming = false, at = now - 600, text = M.markdown },
 } })
 
 thread("t8", 1, "Test the importer", { status = "working", entries = {
-  { kind = "user", id = "t8u", text = "write the tests", at = now - 60, attachments = 0 },
+  { kind = "user", id = "t8u", text = "write the tests", at = now - 60, attachments = {} },
   { kind = "work", id = "t8w", running = true, seconds = 12, steps = {
     { kind = "text", label = "I'll start with the drawing helper.", status = "completed", detail = "" },
     { kind = "read", label = "Read lua/draw.lua", status = "completed" },
@@ -248,7 +248,7 @@ end
 local long = {}
 for i = 1, 100 do
   vim.list_extend(long, {
-    { kind = "user", id = "l" .. i .. "u", text = "message " .. i, at = now - 9000, attachments = 0 },
+    { kind = "user", id = "l" .. i .. "u", text = "message " .. i, at = now - 9000, attachments = {} },
     { kind = "work", id = "l" .. i .. "w", running = false, seconds = i, steps = {
       { kind = "read", label = "Read file" .. i, status = "completed" }, { kind = "command", label = "make " .. i, status = "completed", detail = "ok" } } },
     { kind = "assistant", id = "l" .. i .. "a", streaming = false, at = now - 9000,
@@ -369,7 +369,7 @@ function M.load_earlier(id, cb)
   call("load_earlier", { id }, cb, function()
     local t = find(id)
     for i = 1, 10 do
-      table.insert(t.entries, 1, { kind = "user", id = "early" .. i, text = "earlier " .. i, at = 0, attachments = 0 })
+      table.insert(t.entries, 1, { kind = "user", id = "early" .. i, text = "earlier " .. i, at = 0, attachments = {} })
     end
     t.has_earlier = false
     touch(t)
@@ -412,14 +412,15 @@ local function run(t)
   vim.defer_fn(function() say(1) end, 300)
 end
 
-local function add_user(t, text)
-  t.entries[#t.entries + 1] = { kind = "user", id = t.id .. "-sent" .. #t.entries, text = text, at = os.time(), attachments = 0 }
+local function add_user(t, text, attachments)
+  t.entries[#t.entries + 1] = { kind = "user", id = t.id .. "-sent" .. #t.entries, text = text, at = os.time(),
+    attachments = vim.tbl_map(function(a) return { name = a.name, size = a.size, kind = a.kind } end, attachments or {}) }
 end
 
-function M.send(id, text, cb)
-  call("send", { id, text }, cb, function()
+function M.send(id, text, cb, attachments)
+  call("send", attachments and { id, text, attachments } or { id, text }, cb, function()
     local t = find(id)
-    add_user(t, text)
+    add_user(t, text, attachments)
     run(t)
   end, id)
 end
@@ -430,8 +431,8 @@ function M.complete(id, choice, prefix, query, cb)
   end, id)
 end
 
-function M.queue(id, text, cb)
-  call("queue", { id, text }, cb, function()
+function M.queue(id, text, cb, attachments)
+  call("queue", attachments and { id, text, attachments } or { id, text }, cb, function()
     local t = find(id)
     t.queue = { { id = "queued1", text = text, editable = true } }
     touch(t)
@@ -557,7 +558,7 @@ function M.create(opts, cb)
       if m then t.model, t.provider, t.effort = m.short, m.kind, nil end
       if opts.effort then t.effort = opts.effort end
       for _, mode in ipairs(modes) do if mode.id == opts.mode then t.mode = mode.name end end
-      add_user(t, opts.text)
+      add_user(t, opts.text, opts.attachments)
       stored[id].entries, t.entries = t.entries, {}
       M.emit("threads")
       if M.watched == id then load(id) end
@@ -566,6 +567,28 @@ function M.create(opts, cb)
     return id
   end, opts.project_id)
 end
+
+-- Attachments are made ready at once. A test sets `attach_state` for others, then changes the attachment and emits
+-- "attachment". `sizes[path]` is a file's size.
+M.sizes = {}
+local attached = 0
+local function attachment(id, path)
+  attached = attached + 1
+  local env = env_of(id)
+  return { id = "att" .. attached, path = path, name = vim.fs.basename(path), size = M.sizes[path] or 1234,
+    kind = path:match("%.png$") and "image" or "file", environment = env.id, host = env.name,
+    state = M.attach_state or "ready", progress = (M.attach_state or "ready") == "ready" and 1 or 0 }
+end
+
+function M.attach(id, path, current, cb)
+  call("attach", { id, path }, cb, function() return attachment(id, path) end, id)
+end
+
+function M.attach_clipboard(id, current, cb)
+  call("attach_clipboard", { id }, cb, function() return attachment(id, "/tmp/clipboard.png") end, id)
+end
+
+function M.detach(a) M.calls[#M.calls + 1] = { name = "detach", args = { a.name } } end
 
 function M.settle(id, settled, cb)
   call("settle", { id, settled }, cb, function()

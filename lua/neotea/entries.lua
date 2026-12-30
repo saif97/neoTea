@@ -8,6 +8,19 @@ function M.clean(text)
     :gsub("\27%][^\7\27]*\7?", ""):gsub("[%z\1-\8\11-\31\127]", ""):gsub("\194[\128-\159]", ""))
 end
 
+-- What a message carried: { name, size, kind }[]. The names come from the server. A file past T3's usual cap has its
+-- real size in fullSizeBytes. One that does not look right is skipped.
+function M.attachments(list)
+  local out = {}
+  for _, item in ipairs(type(list) == "table" and list or {}) do
+    if type(item) == "table" and type(item.name) == "string" then
+      local size = tonumber(item.fullSizeBytes) or tonumber(item.sizeBytes) or 0
+      out[#out + 1] = { name = (M.clean(item.name):gsub("%s+", " ")), size = size, kind = item.type == "image" and "image" or "file" }
+    end
+  end
+  return out
+end
+
 -- T3 timestamps are UTC. os.time and strptime interpret their input in local time.
 function M.epoch(stamp)
   if type(stamp) ~= "string" then return 0 end
@@ -408,7 +421,7 @@ function M.build(items, runs, requests, provider, attempts)
       if not entry then
         entry = { kind = t == "user_message" and "user" or "assistant", id = id, text = clean(item.text),
           at = M.epoch(item.startedAt or item.updatedAt) }
-        if entry.kind == "user" then entry.attachments = #(item.attachments or {})
+        if entry.kind == "user" then entry.attachments = M.attachments(item.attachments)
         else entry.streaming = item.streaming == true end
         messages[item] = entry
       end

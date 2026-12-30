@@ -108,3 +108,16 @@ for opener, visible in pairs({
   }, {}, {})
   assert((result[1].kind == "assistant") == visible, opener)
 end
+
+-- A message names what it carried. The names are the server's, and a file past the usual cap has its real size apart.
+local sent = entries.build({ { id = "u", type = "user_message", runId = "r", text = "see", attachments = {
+  { type = "image", id = "i", name = "shot\27[31m.png\nx", mimeType = "image/png", sizeBytes = 5 },
+  { type = "file", id = "f", name = "big.bin", mimeType = "application/octet-stream", sizeBytes = 52428800, fullSizeBytes = 300000000 },
+  { type = "video", id = "v", name = "clip.mp4", mimeType = "video/mp4", sizeBytes = 9 },
+  { type = "file", id = "n" }, "junk",
+} } }, { r = { status = "completed" } }, {})
+assert(vim.deep_equal(sent[1].attachments, {
+  { name = "shot.png x", size = 5, kind = "image" }, { name = "big.bin", size = 300000000, kind = "file" },
+  { name = "clip.mp4", size = 9, kind = "file" },
+}), vim.inspect(sent[1].attachments))
+assert(vim.deep_equal(list[1].attachments, {}))

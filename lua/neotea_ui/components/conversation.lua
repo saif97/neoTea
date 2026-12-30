@@ -14,8 +14,14 @@ end
 
 local function user(e, width)
   local rows = markdown.render(e.text, math.min(width - 4, 72), { hl = "NeoteaBright", keep_breaks = true })
-  if (e.attachments or 0) > 0 then
-    rows[#rows + 1] = { { ("▣ %d attachment%s"):format(e.attachments, e.attachments == 1 and "" or "s"), "NeoteaMuted" } }
+  -- By name. The names are the server's text.
+  local files = e.attachments or {}
+  for i, file in ipairs(files) do
+    if i > 10 then
+      rows[#rows + 1] = { { ("+ %d more"):format(#files - 10), "NeoteaMuted" } }
+      break
+    end
+    rows[#rows + 1] = { { draw.clip("▣ " .. draw.line(file.name) .. "  " .. format.size(file.size), 60), "NeoteaMuted" } }
   end
   local widest = 1
   for _, row in ipairs(rows) do widest = math.max(widest, draw.segs_width(row)) end

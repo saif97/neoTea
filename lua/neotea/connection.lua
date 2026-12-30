@@ -175,7 +175,9 @@ local function open(env, ready, online, lost)
       end)
       pending[msg.requestId] = nil
       if success then return pcall(req.cb, nil, exit.value) end
-      pcall(req.cb, ok and message or default)
+      -- The third value is T3's name for the error, if it gave one.
+      local tag = ((((exit.cause or {})[1] or {}).error or {})._tag)
+      pcall(req.cb, ok and message or default, nil, type(tag) == "string" and tag or nil)
     end
   end
 
@@ -189,6 +191,24 @@ local function open(env, ready, online, lost)
         if not ok then return cb(invalid) end
         cb(nil, data)
       end))
+    end
+    -- Send a file to the upload address T3 gave out, which is signed, so no token goes with it. `source` is for
+    -- http.request. Returns a function that cancels it, after which `cb` is not called. `cb(err)`.
+    function s.upload(url, source, progress, cb)
+      local mine = {}
+      local function stop() http.close(mine) end
+      scope[stop] = true
+      http.request(peer, url, { scope = mine, source = source, progress = progress }, guard(function(err, status, body)
+        scope[stop] = nil
+        if err then return cb(err) end
+        if status == 204 then return cb() end
+        local detail = vim.trim((entries.clean(body or ""):gsub("%s+", " ")):sub(1, 200))
+        cb(("Upload rejected (%d)%s"):format(status, detail ~= "" and ": " .. detail or ""))
+      end))
+      return function()
+        scope[stop] = nil
+        stop()
+      end
     end
     local reader = ws.reader(receive)
     http.request(peer, ws_path, { scope = scope, token = token, receive = guard(function(data)
