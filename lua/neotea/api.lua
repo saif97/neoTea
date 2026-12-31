@@ -49,7 +49,7 @@
 --   }
 --
 --   Entry =
---       { kind = "user", id, text, at, attachments = { name, size, kind }[] }
+--       { kind = "user", id, text, at, attachments = { id, name, size, kind }[] }
 --     | { kind = "assistant", id, text, at, streaming }
 --     | { kind = "work", id, running, seconds, steps = Step[] }
 --     | { kind = "approval", id, request_id, title, detail, notes, escapes, command, pending, outcome }
@@ -312,6 +312,7 @@ end
 -- `state` is "reading", "uploading", "ready" or "failed".
 local held = {} -- every attachment not yet sent or removed, so that none is left on a server
 local UPLOAD = "^/api/attachments/upload/[%w%._-]+$"
+local ASSET = "^/api/assets/[%w%._-]+/[^/\\?#%s%c]+$"
 
 local function env_of(a)
   for _, env in ipairs(environments) do
@@ -436,6 +437,38 @@ function M.attach_clipboard(id, current, cb)
       if a then a.temp = true elseif e then vim.uv.fs_unlink(path) end
       cb(e, a)
     end)
+  end)
+end
+
+-- The bytes of an image in a message of thread `id`, from its machine.
+local function fetch(id, a, cb)
+  local env, _, offline = online(id)
+  if not env then return cb(offline) end
+  local session = env.session
+  session.rpc("assets.createUrl", { resource = { _tag = "attachment", attachmentId = a.id } }, function(err, made)
+    if err then return cb(err) end
+    local url = type(made) == "table" and made.relativeUrl
+    if type(url) ~= "string" or not url:match(ASSET) then return cb("Invalid T3 response") end
+    session.download(url, cb)
+  end)
+end
+
+-- The picture in an image attachment, as PNG: one of a draft, which is a file here, or one in a message of thread `id`.
+-- `cb(err, png)`.
+function M.image(id, a, cb)
+  local function got(err, bytes)
+    if err then return cb(err) end
+    attachments.png(bytes, cb)
+  end
+  if a.path then return attachments.read_image(a.path, got) end
+  fetch(id, a, got)
+end
+
+-- An image in a message as it was sent, in a temporary file. `cb(err, path)`.
+function M.image_file(id, a, cb)
+  fetch(id, a, function(err, bytes)
+    if err then return cb(err) end
+    cb(attachments.save_image(bytes))
   end)
 end
 

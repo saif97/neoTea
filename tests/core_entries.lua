@@ -117,7 +117,7 @@ local sent = entries.build({ { id = "u", type = "user_message", runId = "r", tex
   { type = "file", id = "n" }, "junk",
 } } }, { r = { status = "completed" } }, {})
 assert(vim.deep_equal(sent[1].attachments, {
-  { name = "shot.png x", size = 5, kind = "image" }, { name = "big.bin", size = 300000000, kind = "file" },
-  { name = "clip.mp4", size = 9, kind = "file" },
+  { id = "i", name = "shot.png x", size = 5, kind = "image" }, { id = "f", name = "big.bin", size = 300000000, kind = "file" },
+  { id = "v", name = "clip.mp4", size = 9, kind = "file" },
 }), vim.inspect(sent[1].attachments))
 assert(vim.deep_equal(list[1].attachments, {}))

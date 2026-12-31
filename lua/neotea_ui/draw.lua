@@ -1,9 +1,12 @@
 -- The one drawing helper. Components return rows; only this file writes them to a buffer.
 --
---   segment = { text, highlight?, bg = highlight?, act = action?, url = string? }
+--   segment = { text, highlight?, bg = highlight?, act = action?, url = string?, over = { text, highlight }?,
+--               key = string? }
 --   row     = { segment..., act = action?, key = string?, parent = string? }
 --   action  = { name, argument... } or a function. Enter and a click run it.
 --
+-- `over` is shown in place of the text and is as wide: for cells that are no text to search or yank, as in a picture.
+-- A segment's `key` names what is under the cursor where a row holds several things.
 -- Rows that share a `key` belong together. The cursor and scroll position stick to them, or to the first row
 -- keyed `parent` once they are gone.
 local api, fn = vim.api, vim.fn
@@ -60,7 +63,7 @@ function M.clip(text, max)
 end
 
 local function with(seg, text)
-  return { text, seg[2], bg = seg.bg, act = seg.act, url = seg.url }
+  return { text, seg[2], bg = seg.bg, act = seg.act, url = seg.url, over = seg.over, key = seg.key }
 end
 
 function M.segs_width(segs)
@@ -247,6 +250,9 @@ local function write_marks(buf, line, row)
     local to = at + #s[1]
     if to > at and (s[2] or s.url) then
       mark(buf, line, at, to, { hl_group = s[2], url = s.url, priority = 200 })
+    end
+    if s.over then
+      mark(buf, line, at, to, { virt_text = { s.over }, virt_text_pos = "overlay", hl_mode = "combine" })
     end
     at = to
   end

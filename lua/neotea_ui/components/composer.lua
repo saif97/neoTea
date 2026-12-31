@@ -33,6 +33,28 @@ function M.placeholder(ctx)
   return ctx.suggestion and draw.line(ctx.suggestion) or "Ask for follow-up changes"
 end
 
+-- The images among the attachments as T3's 64 pixel squares, one line of them. `shown` holds the ids of those in it. The
+-- others get a row each, and so does one that failed, for its reason.
+function M.thumbnails(ctx)
+  local rows, shown, used = {}, {}, 0
+  for _, a in ipairs(ctx.compact and {} or ctx.attachments) do
+    local tile = a.kind == "image" and a.state ~= "failed" and used + 8 <= ctx.text_width and ctx.image(a, 8, 4, nil, true)
+    if tile then
+      if a.state ~= "ready" then
+        local text = a.state == "uploading" and ("%d%%"):format(math.floor((a.progress or 0) * 100)) or "…"
+        tile[#tile] = { { text .. (" "):rep(8 - draw.width(text)), "NeoteaText", bg = "NeoteaBlockBg" } }
+      end
+      for y, line in ipairs(tile) do
+        line[1].act, line[1].key = { "open_attachment", a.id }, a.id
+        rows[y] = vim.list_extend(draw.spread(used, rows[y] or {}), line)
+      end
+      shown[a.id], used = true, used + 10
+    end
+  end
+  rows.shown = shown
+  return rows
+end
+
 local levels = { low = 1, medium = 2, high = 3 }
 local function effort(text)
   local level = levels[text:lower()]
@@ -73,7 +95,8 @@ function M.render(ctx)
     local line = ("─"):rep(tw - draw.segs_width({ label, more }))
     rows[1] = { left, { "╭─", "NeoteaBorder" }, label, { line, "NeoteaBorder" }, more, { "─╮", "NeoteaBorder" } }
   end
-  local files = ctx.attachments or {}
+  for _, row in ipairs(ctx.thumbnails or {}) do rows[#rows + 1] = framed(draw.spread(tw, row)) end
+  local files = ctx.listed
   for i = 1, math.min(#files, M.max_strip) do
     local row
     if #files > M.max_strip and i == M.max_strip then

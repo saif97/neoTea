@@ -1,5 +1,5 @@
 -- Files to attach. They are local to this Neovim, and the T3 server may be another machine. This reads them in
--- chunks, never whole, and applies T3's limits (packages/contracts/src/chatAttachment.ts, 0.1.18). No sockets.
+-- chunks, never whole but for a picture to show, and applies T3's limits (packages/contracts/src/chatAttachment.ts, 0.1.18). No sockets.
 local uv = vim.uv
 local M = {}
 local MiB = 1024 * 1024
@@ -166,6 +166,66 @@ function M.source(file)
       end)
     end,
   }
+end
+
+-- The whole of an image, which is never large. `cb(err, bytes)`.
+function M.read_image(path, cb)
+  local r, pieces, size = reader(path), {}, 0
+  local function step(err, data)
+    if err then return cb(err) end
+    if not data then return cb(nil, table.concat(pieces)) end
+    pieces[#pieces + 1], size = data, size + #data
+    if size > M.max.image then
+      r.close()
+      return cb("The image is too large")
+    end
+    r.next(step)
+  end
+  r.next(step)
+end
+
+-- Put an image in a temporary file, named for what its bytes are. Returns err, path. Neovim deletes it when it quits.
+function M.save_image(bytes)
+  local kind = (image_type(bytes) or ""):match("^image/(.+)")
+  if not kind then return "not an image neotea can show" end
+  local path = vim.fn.tempname() .. "." .. kind
+  local fd = uv.fs_open(path, "wx", 384)
+  if not fd then return "cannot write a temporary file" end
+  uv.fs_write(fd, bytes, 0)
+  uv.fs_close(fd)
+  return nil, path
+end
+
+-- An image as PNG, the one format terminals take. `cb(err, png)`. The format is named to ImageMagick and never guessed
+-- by it: the bytes can be the server's, and it reads some formats that run commands. It also makes photos smaller, to no
+-- less than twice what the interface shows.
+function M.png(bytes, cb)
+  local kind = (image_type(bytes) or ""):match("^image/(.+)")
+  if not kind then return cb("not an image neotea can show") end
+  if kind == "png" then return cb(nil, bytes) end
+  local magick = vim.fn.executable("magick") == 1 and "magick" or vim.fn.executable("convert") == 1 and "convert"
+  local argv, input, output = { magick, kind .. ":-[0]", "-thumbnail", "1200x1120>", "png:-" }, nil, nil
+  if not magick then
+    if vim.fn.executable("sips") ~= 1 then return cb("install ImageMagick to show " .. kind:upper() .. " images") end
+    local err
+    err, input = M.save_image(bytes)
+    if err then return cb(err) end
+    output = input .. ".png"
+    argv = { "sips", "-s", "format", "png", input, "--out", output }
+  end
+  local ok = pcall(vim.system, argv, { stdin = magick and bytes or nil, timeout = 10000 }, vim.schedule_wrap(function(result)
+    local png = result.stdout or ""
+    if output then
+      local file = io.open(output, "rb")
+      png = file and file:read("*a") or ""
+      if file then file:close() end
+      uv.fs_unlink(input)
+      uv.fs_unlink(output)
+    end
+    if result.code ~= 0 or image_type(png) ~= "image/png" then return cb("could not convert it") end
+    cb(nil, png)
+  end))
+  if not ok then cb("could not convert it") end
 end
 
 -- Whether the file is no longer what was attached. `cb(changed)`. Looks at size and time first, and only reads

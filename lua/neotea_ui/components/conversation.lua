@@ -1,6 +1,7 @@
 local draw, format, markdown = require("neotea_ui.draw"), require("neotea_ui.format"), require("neotea_ui.markdown")
 local M = {}
 local DETAIL_LINES, DETAIL_BYTES = 200, 100 * 1024
+local MAX_FILES = 10 -- pictures of a message, and names of the files that are not one
 
 -- Enough of a step's body to fill DETAIL_LINES rows. Bodies can be megabytes, so this comes before cleaning.
 local function head(text)
@@ -12,20 +13,61 @@ local function head(text)
   return text:sub(1, math.min(at or #text, DETAIL_BYTES))
 end
 
-local function user(e, width)
-  local rows = markdown.render(e.text, math.min(width - 4, 72), { hl = "NeoteaBright", keep_breaks = true })
-  -- By name. The names are the server's text.
-  local files = e.attachments or {}
+-- The images of a message, laid out as in T3: one keeps its proportions, up to 192 pixels high. Several share a block of
+-- 320 by 192 or more, each cut to fill its part. Nil and maybe a reason if there is nothing to show but names.
+local function pictures(images, width, ctx, id)
+  local function picture(a, columns, lines, cover)
+    local rows, problem = ctx.image(a, columns, lines, id, cover)
+    for _, row in ipairs(rows or {}) do row[1].act = { "open_image", a } end
+    return rows, problem
+  end
+  if #images == 0 then return end
+  if #images == 1 then return picture(images[1], math.floor(width * 0.8), 12) end
+  local whole = math.min(40, width)
+  local half = math.floor((whole - 1) / 2)
+  local function beside(left, right)
+    for y, row in ipairs(left) do vim.list_extend(row, { { " " }, right[y][1] }) end
+    return left
+  end
+  -- A picture with `cover` is nil only where there are none at all, so the first one tells.
+  if #images == 3 then
+    local wide = math.floor(whole * 0.6)
+    local left = picture(images[1], wide, 12, true)
+    if not left then return end
+    local right = picture(images[2], whole - wide - 1, 6, true)
+    return beside(left, vim.list_extend(right, picture(images[3], whole - wide - 1, 6, true)))
+  end
+  local rows, lines = {}, #images == 2 and 12 or 6
+  for i = 1, #images, 2 do
+    local left = picture(images[i], images[i + 1] and half or whole, lines, true)
+    if not left then return end
+    vim.list_extend(rows, images[i + 1] and beside(left, picture(images[i + 1], whole - half - 1, lines, true)) or left)
+  end
+  return rows
+end
+
+local function user(e, width, ctx)
+  local rows = e.text:find("%S") and markdown.render(e.text, math.min(width - 4, 72), { hl = "NeoteaBright", keep_breaks = true }) or {}
+  local images = vim.tbl_filter(function(a) return a.kind == "image" and a.id ~= nil end, e.attachments or {})
+  images = vim.list_slice(images, 1, MAX_FILES)
+  local above, problem = pictures(images, width, ctx, e.id)
+  above = above or {}
+  if above[1] then draw.inset(above, { (" "):rep(width - draw.segs_width(above[1])) }) end
+  -- The others by name. The names are the server's text.
+  local files = vim.tbl_filter(function(a) return #above == 0 or not vim.list_contains(images, a) end, e.attachments or {})
+  local room = math.min(width - 4, 60)
   for i, file in ipairs(files) do
-    if i > 10 then
-      rows[#rows + 1] = { { ("+ %d more"):format(#files - 10), "NeoteaMuted" } }
+    if i > MAX_FILES then
+      rows[#rows + 1] = { { ("+ %d more"):format(#files - MAX_FILES), "NeoteaMuted" } }
       break
     end
-    rows[#rows + 1] = { { draw.clip("▣ " .. draw.line(file.name) .. "  " .. format.size(file.size), 60), "NeoteaMuted" } }
+    rows[#rows + 1] = { { draw.clip("▣ " .. draw.line(file.name) .. "  " .. format.size(file.size), room), "NeoteaMuted" } }
   end
+  if problem then rows[#rows + 1] = { { draw.clip("  Not shown: " .. draw.line(problem), room), "NeoteaDim" } } end
+  if #rows == 0 then return above end
   local widest = 1
   for _, row in ipairs(rows) do widest = math.max(widest, draw.segs_width(row)) end
-  return draw.inset(draw.box(rows, widest + 4, "User"), { (" "):rep(width - widest - 4) })
+  return vim.list_extend(above, draw.inset(draw.box(rows, widest + 4, "User"), { (" "):rep(width - widest - 4) }))
 end
 
 local function assistant(e, width, ctx)

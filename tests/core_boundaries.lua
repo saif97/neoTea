@@ -2,7 +2,7 @@ local function read(path) return table.concat(vim.fn.readfile(path), "\n") end
 
 -- Each module may require only those before it in its list. Its first comment says what it does.
 local core = { "config", "ws", "http", "entries", "connection", "models", "threads", "view", "cache", "attachments", "api" }
-local ui = { "draw", "highlights", "keys", "format", "markdown", "layout", "components",
+local ui = { "draw", "highlights", "keys", "format", "markdown", "layout", "images", "components",
   "drafts", "requests", "details", "screen", "find", "queue", "completion", "actions", "init" }
 local function rank(order, name)
   if name:match("^components%.") then name = "components" end

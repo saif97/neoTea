@@ -8,7 +8,7 @@ Settings, provider sign-in, HTML renders, MCP apps, browser and device previews,
 
 ## Not yet
 
-Terminals, drag and drop and pasted text as attachments, worktree selection, search inside messages, image rendering, HTTPS, DPoP, T3 Connect, SSH, LAN addresses.
+Terminals, drag and drop and pasted text as attachments, worktree selection, search inside messages, images in replies, HTTPS, DPoP, T3 Connect, SSH, LAN addresses.
 
 ## Keeping up with T3
 

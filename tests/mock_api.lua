@@ -80,7 +80,7 @@ All 42 tests pass. Pictures still need a connection. Should I save those too?]] 
 
 thread("t2", 2, "https://example.com/gpx add an elevation chart", {
   status = "done", activity_at = now - 3600, changes = { added = 412, removed = 58 }, context = { used = 210000, max = 1000000 }, entries = {
-    { kind = "user", id = "t2u", at = now - 4000, attachments = { { name = "screenshot.png", size = 123456, kind = "image" }, { name = "notes.txt", size = 2048, kind = "file" } },
+    { kind = "user", id = "t2u", at = now - 4000, attachments = { { id = "shot", name = "screenshot.png", size = 123456, kind = "image" }, { name = "notes.txt", size = 2048, kind = "file" } },
       text = "https://example.com/gpx add an elevation chart to each trail, so i can see where the climbs are" },
     { kind = "work", id = "t2w", running = false, seconds = 362, steps = {
       { kind = "tool", label = "Fetched example.com/gpx", status = "completed" },
@@ -414,7 +414,7 @@ end
 
 local function add_user(t, text, attachments)
   t.entries[#t.entries + 1] = { kind = "user", id = t.id .. "-sent" .. #t.entries, text = text, at = os.time(),
-    attachments = vim.tbl_map(function(a) return { name = a.name, size = a.size, kind = a.kind } end, attachments or {}) }
+    attachments = vim.tbl_map(function(a) return { id = a.id, name = a.name, size = a.size, kind = a.kind } end, attachments or {}) }
 end
 
 function M.send(id, text, cb, attachments)
@@ -587,6 +587,15 @@ end
 function M.attach_clipboard(id, _, cb)
   call("attach_clipboard", { id }, cb, function() return attachment(id, "/tmp/clipboard.png") end, id)
 end
+
+-- The head of a PNG of 800 by 400 pixels, which is all that the interface reads. `image_error` makes it fail.
+M.png = "\137PNG\r\n\26\n\0\0\0\rIHDR\0\0\3\32\0\0\1\144" .. ("x"):rep(9000)
+function M.image(id, a, cb)
+  M.calls[#M.calls + 1] = { name = "image", args = { id, a.id } }
+  vim.schedule(function() cb(M.image_error, not M.image_error and M.png or nil) end)
+end
+
+function M.image_file(id, a, cb) call("image_file", { id, a.id }, cb, function() return "/tmp/" .. a.id .. ".png" end, id) end
 
 function M.detach(a) M.calls[#M.calls + 1] = { name = "detach", args = { a.name } } end
 

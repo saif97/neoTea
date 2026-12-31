@@ -4,6 +4,7 @@ local config, server = require("neotea.config"), require("neotea.api")
 local draw, highlights, keys = require("neotea_ui.draw"), require("neotea_ui.highlights"), require("neotea_ui.keys")
 local format, layout, drafts = require("neotea_ui.format"), require("neotea_ui.layout"), require("neotea_ui.drafts")
 local requests, screen, actions = require("neotea_ui.requests"), require("neotea_ui.screen"), require("neotea_ui.actions")
+local images = require("neotea_ui.images")
 local M = { state = nil }
 local REDRAW_MS = 50
 
@@ -49,6 +50,15 @@ function M.run(act)
   return actions[act[1]](M, unpack(act, 2))
 end
 
+-- When the open thread's machine is back, it can send the images it could not before.
+local function machines_changed(S)
+  local thread = screen.thread(S)
+  local up = thread ~= nil and not screen.down(thread)
+  if up and S.up == false then images.retry() end
+  S.up = up
+  changed("connection")
+end
+
 -- For mappings. A buffer of ours shown in some other window does nothing.
 function M.key(buf, action)
   local S = M.state
@@ -72,6 +82,7 @@ function M.show(id)
     S.id, S.hover, S.follow, S.auto_at = id, id, true, nil
     -- Whatever belongs to the entries of the thread before.
     S.cache, S.bodies, S.clocks = {}, {}, {}
+    images.clear()
     use_draft(S, id)
     server.watch(not screen.new_project(id) and id or nil)
   end
@@ -89,6 +100,7 @@ local function close(S)
   if S.timer then S.timer:close() end
   if S.unmap then S.unmap() end
   server.watch(nil)
+  images.clear()
   layout.close_popup(S)
   local inside = S.tab and api.nvim_get_current_tabpage() == S.tab
   if inside and fn.mode() == "i" then vim.cmd("stopinsert") end
@@ -126,7 +138,7 @@ local function autocmds(S)
     if moved then screen.scrolled(S, moved.topline) end
     requests.look(S)
   end)
-  on("ColorScheme", function() highlights.apply(S.config.highlights) end)
+  on("ColorScheme", function() highlights.apply(S.config.highlights) images.highlight() end)
   on({ "TextChanged", "TextChangedI" }, function(e) if e.buf == S.buf.input then screen.draw(S, "composer") end end)
   on({ "CompleteDone", "InsertLeave", "BufLeave" }, function(e)
     if e.buf == S.buf.input then
@@ -187,10 +199,14 @@ local function autocmds(S)
     end
     if e.event == "ExitPre" then vim.schedule(restore) end
   end)
-  on("UIEnter", restore)
+  on("UIEnter", function()
+    restore()
+    images.ask()
+  end)
 end
 
 local function start(S)
+  S.redraw = function() changed("thread") end
   S.parts = screen.parts(S.config.components)
   local foreign = highlights.apply(S.config.highlights)
   if #foreign > 0 then layout.notify("ignored highlights that don't start with Neotea: " .. table.concat(foreign, ", "), vim.log.levels.WARN) end
@@ -202,10 +218,14 @@ local function start(S)
   layout.open_tab(S)
   layout.close_leftover(S)
   autocmds(S)
+  images.detect(S.group, function()
+    S.cache = {}
+    S.redraw()
+  end)
   screen.relayout(S)
   use_draft(S, "")
   S.off = {
-    server.on("environments", function() changed("connection") end),
+    server.on("environments", function() machines_changed(S) end),
     server.on("threads", function() changed("threads") end),
     server.on("thread", function(id) if id == S.id then changed("thread") end end),
     server.on("attachment", function() changed("thread") end),
