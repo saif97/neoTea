@@ -10,7 +10,7 @@ It is plain Lua with no plugin dependencies. It opens in its own tab and leaves 
 
 ## Install
 
-You need Neovim 0.12, a true-colour terminal, and T3 Code on this machine or on another one in your Tailscale network.
+You need Neovim 0.12, a true-colour terminal, and T3 Code on this machine or on another one in your Tailscale network. neotea speaks T3's protocol 2 and was last checked with server 0.1.18. For this machine, the `t3` command must be on your `PATH`.
 
 With [lazy.nvim](https://github.com/folke/lazy.nvim):
 
@@ -341,8 +341,22 @@ Some components have more fields:
 - `conversation`: `title(ctx)` returns the segments of the top bar.
 - `composer`: `placeholder(ctx)` returns the hint text. `layout(ctx)` returns the frame's height and where the message box sits in it, and makes room for `ctx.strip` rows of attachments above the box. `ctx.attachments` lists them. `thumbnails(ctx)` returns the rows of pictures above them, with the ids of those in it in `shown`. `ctx.strip` counts these rows, and `render` gets them as `ctx.thumbnails` and the other attachments as `ctx.listed`. If you replace `render` and not `thumbnails`, there are none. `ctx.below` is how many lines of the conversation are hidden below its window.
 
+## Security
+
+neotea has no TLS, and connects only to this machine and to Tailscale addresses.
+
+- Another device in your tailnet could pose as your T3 server and receive the token. Only pair with machines in a tailnet you trust ([#24](https://github.com/saif97/neoTea/issues/24)).
+- On a computer you share with others, another user could take T3's port while it is stopped and receive the token.
+- Tokens and copies of threads are files that only your user can read. The copies are plain text.
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
 ## Tests
 
 `make test` runs everything in headless Neovim. The interface tests use fake data from `tests/mock_api.lua`, so they need no server.
 
 `make lint` runs [Selene](https://github.com/Kampfkarren/selene), which you install yourself. `make hooks`, once per clone, turns on the hook that refuses commits on `main`.
+
+## License
+
+[MIT](LICENSE). Tests adapted from T3 Code keep [its notice](tests/T3-LICENSE).
