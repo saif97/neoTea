@@ -212,6 +212,13 @@ local function open(env, ready, online, lost)
         stop()
       end
     end
+    -- Get a file from an address T3 gave out, which is signed too. `cb(err, bytes)`.
+    function s.download(url, cb)
+      http.request(peer, url, { scope = scope }, guard(function(err, status, body)
+        if err or status ~= 200 then return cb(err or "T3 HTTP error " .. status) end
+        cb(nil, body)
+      end))
+    end
     local reader = ws.reader(receive)
     http.request(peer, ws_path, { scope = scope, token = token, receive = guard(function(data)
       if not data then return fail("T3 disconnected") end

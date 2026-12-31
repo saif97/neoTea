@@ -9,14 +9,15 @@ function M.clean(text)
     :gsub("\27%][^\7\27]*\7?", ""):gsub("[%z\1-\8\11-\31\127]", ""):gsub("\194[\128-\159]", ""))
 end
 
--- What a message carried: { name, size, kind }[]. The names come from the server. A file past T3's usual cap has its
+-- What a message carried: { id, name, size, kind }[]. The names come from the server. A file past T3's usual cap has its
 -- real size in fullSizeBytes. One that does not look right is skipped.
 function M.attachments(list)
   local out = {}
   for _, item in ipairs(type(list) == "table" and list or {}) do
     if type(item) == "table" and type(item.name) == "string" then
       local size = tonumber(item.fullSizeBytes) or tonumber(item.sizeBytes) or 0
-      out[#out + 1] = { name = (M.clean(item.name):gsub("%s+", " ")), size = size, kind = item.type == "image" and "image" or "file" }
+      out[#out + 1] = { id = type(item.id) == "string" and item.id or nil, name = (M.clean(item.name):gsub("%s+", " ")), size = size,
+        kind = item.type == "image" and "image" or "file" }
     end
   end
   return out

@@ -33,6 +33,21 @@ function M.placeholder(ctx)
   return ctx.suggestion and draw.line(ctx.suggestion) or "Ask for follow-up changes"
 end
 
+-- The first images among the attachments, side by side, for below their rows. No more than surely fit.
+function M.thumbnails(ctx)
+  local images = vim.tbl_filter(function(a) return a.kind == "image" end, ctx.compact and {} or ctx.attachments)
+  local rows, used = {}, 0
+  for i = 1, math.min(#images, math.floor(ctx.text_width / 22)) do
+    local picture = ctx.image(images[i], 20, 4)
+    for y, line in ipairs(picture or {}) do
+      line[1].act = { "open_attachment", images[i].id }
+      rows[y] = vim.list_extend(draw.spread(used, rows[y] or {}), line)
+    end
+    if picture then used = used + draw.segs_width(picture[1]) + 2 end
+  end
+  return rows
+end
+
 local levels = { low = 1, medium = 2, high = 3 }
 local function effort(text)
   local level = levels[text:lower()]
@@ -84,6 +99,7 @@ function M.render(ctx)
     end
     rows[#rows + 1] = row
   end
+  for _, row in ipairs(ctx.thumbnails or {}) do rows[#rows + 1] = framed(draw.spread(tw, row)) end
   for _ = 1, M.layout(ctx).input.height do rows[#rows + 1] = framed(draw.spread(tw, {})) end
   if not ctx.compact then
     local right = {}

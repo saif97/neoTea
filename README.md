@@ -207,6 +207,14 @@ vim.api.nvim_create_autocmd("FileType", {
 })
 ```
 
+### Pictures
+
+Images show above the message box and in the conversation, in a terminal with the Kitty graphics protocol and its Unicode placeholders: Kitty and Ghostty, and Rex inside them. neotea asks the terminal when it opens. In any other, you see their names only.
+
+- There is nothing to install for PNG. JPEG, GIF and WebP need ImageMagick, or on a Mac nothing. GIFs show their first frame.
+- They need `termguicolors`, which Neovim turns on by itself in a true-colour terminal.
+- In a window of fewer than 26 lines, the message box shows names only.
+
 ## Completion
 
 Start a word with `@` for files, `/` for commands or `$` for skills. neotea asks the thread's machine, using its worktree or project folder and the chosen provider. Completing a file inserts its path as text.
@@ -320,6 +328,7 @@ action  = { "open", thread_id }  -- a name from actions.lua with its arguments, 
 | `key(name)`, `keys` | The label of one key, and the list of all keys: `{ lhs, desc, action, group }`, sorted by `group`, where they work |
 | `is_open(id, default)` | Whether a fold is open. Change it with the action `{ "fold", id, true }` |
 | `body(entry, step)` | A step's `detail` and `diff`, or `loading`, or `error`. Fetches them if needed |
+| `image(attachment, columns, lines, entry_id)` | An image as rows, at most that many cells. Nil while it loads or if the terminal shows none, with the reason if it failed. Leave out `entry_id` for one in the draft |
 | `elapsed(entry)` | Seconds a `work` entry has taken so far |
 | `picks(entry_id, question_id)` | What is chosen so far: `chosen`, a set of option positions, and `other`, typed text |
 | `answering(request_id)` | Whether an answer is on its way to the server |
@@ -328,7 +337,7 @@ Some components have more fields:
 
 - `card` and `help`: `width`.
 - `conversation`: `title(ctx)` returns the segments of the top bar.
-- `composer`: `placeholder(ctx)` returns the hint text. `layout(ctx)` returns the frame's height and where the message box sits in it, and makes room for `ctx.strip` rows of attachments above the box. `ctx.attachments` lists them. `ctx.below` is how many lines of the conversation are hidden below its window.
+- `composer`: `placeholder(ctx)` returns the hint text. `layout(ctx)` returns the frame's height and where the message box sits in it, and makes room for `ctx.strip` rows of attachments above the box. `ctx.attachments` lists them. `thumbnails(ctx)` returns the rows of pictures below them, which `ctx.strip` counts and `render` gets as `ctx.thumbnails`. If you replace `render` and not `thumbnails`, there are none. `ctx.below` is how many lines of the conversation are hidden below its window.
 
 ## Tests
 

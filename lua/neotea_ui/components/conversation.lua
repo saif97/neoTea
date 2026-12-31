@@ -12,16 +12,20 @@ local function head(text)
   return text:sub(1, math.min(at or #text, DETAIL_BYTES))
 end
 
-local function user(e, width)
+local function user(e, width, ctx)
   local rows = markdown.render(e.text, math.min(width - 4, 72), { hl = "NeoteaBright", keep_breaks = true })
   -- By name. The names are the server's text.
-  local files = e.attachments or {}
+  local files, room = e.attachments or {}, math.min(width - 4, 60)
   for i, file in ipairs(files) do
     if i > 10 then
       rows[#rows + 1] = { { ("+ %d more"):format(#files - 10), "NeoteaMuted" } }
       break
     end
-    rows[#rows + 1] = { { draw.clip("▣ " .. draw.line(file.name) .. "  " .. format.size(file.size), 60), "NeoteaMuted" } }
+    local picture, problem
+    if file.kind == "image" and file.id then picture, problem = ctx.image(file, room, 14, e.id) end
+    vim.list_extend(rows, picture or {})
+    rows[#rows + 1] = { { draw.clip("▣ " .. draw.line(file.name) .. "  " .. format.size(file.size), room), "NeoteaMuted" } }
+    if problem then rows[#rows + 1] = { { draw.clip("  Not shown: " .. draw.line(problem), room), "NeoteaDim" } } end
   end
   local widest = 1
   for _, row in ipairs(rows) do widest = math.max(widest, draw.segs_width(row)) end

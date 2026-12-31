@@ -2,6 +2,7 @@
 local api = vim.api
 local draw, keys, layout = require("neotea_ui.draw"), require("neotea_ui.keys"), require("neotea_ui.layout")
 local details, drafts, requests = require("neotea_ui.details"), require("neotea_ui.drafts"), require("neotea_ui.requests")
+local images = require("neotea_ui.images")
 local server = require("neotea.api")
 local M = {}
 local hint_ns = api.nvim_create_namespace("neotea-hint")
@@ -17,6 +18,9 @@ function M.parts(replacements)
   for name, default in pairs(components) do
     parts[name] = vim.tbl_extend("force", default, replacements[name] or {})
   end
+  -- A render() of the user's own may not know of the pictures, so it gets none unless it comes with its own.
+  local composer = replacements.composer or {}
+  if composer.render and not composer.thumbnails then parts.composer.thumbnails = function() return {} end end
   return parts
 end
 
@@ -82,6 +86,18 @@ end
 -- Forget a failed fetch, so that unfolding tries again.
 function M.retry(S, step_id)
   if step_id and S.bodies[step_id] and S.bodies[step_id].error then S.bodies[step_id] = nil end
+end
+
+-- An image attachment as rows, at most `columns` by `lines` cells. Nil while it loads and in a terminal without pictures,
+-- and nil and the reason if it can't be shown. `entry` is the id of the message it is in, or nil for the draft.
+local function image(S, a, columns, lines, entry)
+  local id = S.id
+  local img = images.get((entry or "draft") .. "/" .. a.id, function(cb) server.image(id, a, cb) end, function()
+    if entry then S.cache[entry] = nil end
+    S.redraw()
+  end)
+  if img and img.id then return images.rows(img, columns, lines) end
+  return nil, img and img.error
 end
 
 ---------------------------------------------------------------- machines
@@ -199,6 +215,7 @@ local function context(S, name, extra)
     answering = function(request_id) return requests.busy(requests.key("request", S.id or "", request_id)) end,
     elapsed = function(e) return elapsed(S, e, #machines > 1 and thread and down[thread.environment]) end,
     body = function(e, step) return body(S, e, step) end,
+    image = function(...) return image(S, ...) end,
     is_open = function(id, default)
       local open = requests.of(S, "folds", S.id or "")[id]
       if open == nil then return default end
@@ -281,7 +298,8 @@ end
 
 function drawers.composer(S, ctx)
   -- The rows of attachments change the height of the frame.
-  local strip = math.min(#ctx.attachments, S.parts.composer.max_strip)
+  ctx.thumbnails = hook(S, "composer", "thumbnails", ctx)
+  local strip = math.min(#ctx.attachments, S.parts.composer.max_strip) + #ctx.thumbnails
   if strip ~= (S.strip or 0) then
     S.strip = strip
     return M.relayout(S)
