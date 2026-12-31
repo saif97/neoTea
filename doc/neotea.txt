@@ -4,7 +4,7 @@
 NEOTEA                                                                *neotea*
 
 Read T3 Code threads, send messages, approve requests and review changes.
-Run |:Neotea| to start. The README has the full guide.
+Run |:Neotea| to start. The README and docs/guide.md say more.
 
 ==============================================================================
 COMMANDS                                                     *neotea-commands*
