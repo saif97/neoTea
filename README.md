@@ -4,7 +4,7 @@
 
 A Neovim client for [T3 Code](https://t3.codes). Read threads, send messages, approve requests and review changes without leaving Neovim.
 
-![neotea working with threads on three machines: approving a command on one and sending a message to another](assets/demo.gif)
+![neotea with threads on three machines: pictures in a conversation, approving a command, and sending a screenshot](assets/demo.gif)
 
 It is plain Lua with no plugin dependencies. It opens in its own tab and leaves the rest of your Neovim alone.
 
