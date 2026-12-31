@@ -2,6 +2,7 @@
 -- it (Unicode placeholders), so it scrolls and is covered like any other text, and a multiplexer can move it.
 -- https://sw.kovidgoyal.net/kitty/graphics-protocol/#unicode-placeholders
 local api = vim.api
+local draw = require("neotea_ui.draw")
 local M = {}
 local known = {}       -- key -> { id, width, height } once sent, { error } if that failed, {} while it loads
 local supported = false
@@ -9,13 +10,24 @@ local waiting, loading = {}, 0 -- loads not started yet, and how many are under 
 local AT_ONCE = 3
 local changed = function() end
 local QUERY = 7403     -- any number: the terminal repeats it in its answer
-local CELL = { 10, 20 } -- a usual cell in pixels. The terminal keeps the proportions, so a wrong guess only leaves a margin.
+local CELL = { 8, 16 } -- a usual cell in T3's pixels. The terminal keeps the proportions, so a wrong guess only leaves a margin.
 
 local CHAR = vim.fn.nr2char(0x10EEEE)
--- The first of kitty's rowcolumn-diacritics.txt. The nth one stands for row or column n - 1.
+-- kitty's rowcolumn-diacritics.txt. The nth one stands for row or column n - 1.
 local marks = vim.tbl_map(function(hex) return vim.fn.nr2char(tonumber(hex, 16)) end, vim.split(
-  "305 30D 30E 310 312 33D 33E 33F 346 34A 34B 34C 350 351 352 357 35B 363 364 365 366 367 368 369 36A 36B 36C 36D 36E 36F "
-  .. "483 484 485 486 487 592 593 594 595 597 598 599 59C 59D 59E 59F 5A0 5A1 5A8 5A9 5AB 5AC 5AF 5C4 610 611 612 613 614 615", " "))
+  "305 30D 30E 310 312 33D 33E 33F 346 34A 34B 34C 350 351 352 357 35B 363 364 365 366 367 368 369 36A 36B 36C "
+  .. "36D 36E 36F 483 484 485 486 487 592 593 594 595 597 598 599 59C 59D 59E 59F 5A0 5A1 5A8 5A9 5AB 5AC 5AF 5C4 "
+  .. "610 611 612 613 614 615 616 617 657 658 659 65A 65B 65D 65E 6D6 6D7 6D8 6D9 6DA 6DB 6DC 6DF 6E0 6E1 6E2 6E4 "
+  .. "6E7 6E8 6EB 6EC 730 732 733 735 736 73A 73D 73F 740 741 743 745 747 749 74A 7EB 7EC 7ED 7EE 7EF 7F0 7F1 7F3 "
+  .. "816 817 818 819 81B 81C 81D 81E 81F 820 821 822 823 825 826 827 829 82A 82B 82C 82D 951 953 954 F82 F83 F86 "
+  .. "F87 135D 135E 135F 17DD 193A 1A17 1A75 1A76 1A77 1A78 1A79 1A7A 1A7B 1A7C 1B6B 1B6D 1B6E 1B6F 1B70 1B71 "
+  .. "1B72 1B73 1CD0 1CD1 1CD2 1CDA 1CDB 1CE0 1DC0 1DC1 1DC3 1DC4 1DC5 1DC6 1DC7 1DC8 1DC9 1DCB 1DCC 1DD1 1DD2 "
+  .. "1DD3 1DD4 1DD5 1DD6 1DD7 1DD8 1DD9 1DDA 1DDB 1DDC 1DDD 1DDE 1DDF 1DE0 1DE1 1DE2 1DE3 1DE4 1DE5 1DE6 1DFE "
+  .. "20D0 20D1 20D4 20D5 20D6 20D7 20DB 20DC 20E1 20E7 20E9 20F0 2CEF 2CF0 2CF1 2DE0 2DE1 2DE2 2DE3 2DE4 2DE5 "
+  .. "2DE6 2DE7 2DE8 2DE9 2DEA 2DEB 2DEC 2DED 2DEE 2DEF 2DF0 2DF1 2DF2 2DF3 2DF4 2DF5 2DF6 2DF7 2DF8 2DF9 2DFA "
+  .. "2DFB 2DFC 2DFD 2DFE 2DFF A66F A67C A67D A6F0 A6F1 A8E0 A8E1 A8E2 A8E3 A8E4 A8E5 A8E6 A8E7 A8E8 A8E9 A8EA "
+  .. "A8EB A8EC A8ED A8EE A8EF A8F0 A8F1 AAB0 AAB2 AAB3 AAB7 AAB8 AABE AABF AAC1 FE20 FE21 FE22 FE23 FE24 FE25 "
+  .. "FE26 10A0F 10A38 1D185 1D186 1D187 1D188 1D189 1D1AA 1D1AB 1D1AC 1D1AD 1D242 1D243 1D244", " "))
 
 -- `q=2`: no answers, which would arrive as typed text in some terminals.
 local function command(control, data) return "\27_Gq=2," .. control .. (data and ";" .. data or "") .. "\27\\" end
@@ -106,22 +118,42 @@ function M.get(key, load, done)
   return img
 end
 
--- The picture as rows of one segment each, at most `columns` by `lines` cells and never larger than it is.
-function M.rows(img, columns, lines)
-  columns, lines = math.min(columns, #marks), math.min(lines, #marks)
-  local scale = math.min(1, columns * CELL[1] / img.width, lines * CELL[2] / img.height)
-  local c = math.max(1, math.min(columns, math.ceil(img.width * scale / CELL[1])))
-  local r = math.max(1, math.min(lines, math.ceil(img.height * scale / CELL[2])))
+-- A box of one segment a row. `text` stands in the first, so that motions and search find it even under a picture.
+function M.tile(columns, lines, text)
+  local rows = {}
+  text = draw.clip(draw.line(text), columns)
+  for y = 1, lines do
+    local line = y == 1 and text or ""
+    rows[y] = { { line .. (" "):rep(columns - draw.width(line)), "NeoteaMuted", bg = "NeoteaBlockBg" } }
+  end
+  return rows
+end
+
+-- The picture as such a box, at most `columns` by `lines` cells and never larger than it is. With `cover` it fills the
+-- box and what does not fit is cut off on both sides, by leaving out those cells.
+function M.rows(img, columns, lines, text, cover)
+  local width, height = img.width / CELL[1], img.height / CELL[2]
+  local scale = cover and math.max(columns / width, lines / height) or math.min(1, columns / width, lines / height)
+  if cover then
+    -- Whole cells in the direction that is cut, or the terminal's margin would show at the edge of the box.
+    local cut = width * scale > columns + 0.01 and width * scale or height * scale
+    scale = scale * math.ceil(cut - 0.01) / cut
+  end
+  local round = cover and function(n) return math.floor(n + 0.5) end or function(n) return math.ceil(n - 0.01) end
+  local function cells(size) return math.max(1, math.min(#marks, round(size * scale))) end
+  local c, r = cells(width), cells(height)
   local size = ("c=%d,r=%d"):format(c, r)
   if img.size ~= size then
     img.size = size
     send(("a=p,U=1,i=%d,p=1,%s"):format(img.id, size))
   end
-  local rows = {}
-  for y = 1, r do
-    local cells = {}
-    for x = 1, c do cells[x] = CHAR .. marks[y] .. marks[x] end
-    rows[y] = { { (" "):rep(c), over = { table.concat(cells), group(img) } } }
+  columns, lines = math.min(columns, c), math.min(lines, r)
+  local left, top = math.floor((c - columns) / 2), math.floor((r - lines) / 2)
+  local rows = M.tile(columns, lines, text)
+  for y, row in ipairs(rows) do
+    local out = {}
+    for x = 1, columns do out[x] = CHAR .. marks[top + y] .. marks[left + x] end
+    row[1].over, row[1].bg = { table.concat(out), group(img) }, nil
   end
   return rows
 end

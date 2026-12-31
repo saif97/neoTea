@@ -595,6 +595,8 @@ function M.image(id, a, cb)
   vim.schedule(function() cb(M.image_error, not M.image_error and M.png or nil) end)
 end
 
+function M.image_file(id, a, cb) call("image_file", { id, a.id }, cb, function() return "/tmp/" .. a.id .. ".png" end, id) end
+
 function M.detach(a) M.calls[#M.calls + 1] = { name = "detach", args = { a.name } } end
 
 function M.settle(id, settled, cb)

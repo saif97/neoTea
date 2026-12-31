@@ -1,10 +1,12 @@
 -- The one drawing helper. Components return rows; only this file writes them to a buffer.
 --
---   segment = { text, highlight?, bg = highlight?, act = action?, url = string?, over = { text, highlight }? }
+--   segment = { text, highlight?, bg = highlight?, act = action?, url = string?, over = { text, highlight }?,
+--               key = string? }
 --   row     = { segment..., act = action?, key = string?, parent = string? }
 --   action  = { name, argument... } or a function. Enter and a click run it.
 --
 -- `over` is shown in place of the text and is as wide: for cells that are no text to search or yank, as in a picture.
+-- A segment's `key` names what is under the cursor where a row holds several things.
 -- Rows that share a `key` belong together. The cursor and scroll position stick to them, or to the first row
 -- keyed `parent` once they are gone.
 local api, fn = vim.api, vim.fn
@@ -61,7 +63,7 @@ function M.clip(text, max)
 end
 
 local function with(seg, text)
-  return { text, seg[2], bg = seg.bg, act = seg.act, url = seg.url, over = seg.over }
+  return { text, seg[2], bg = seg.bg, act = seg.act, url = seg.url, over = seg.over, key = seg.key }
 end
 
 function M.segs_width(segs)

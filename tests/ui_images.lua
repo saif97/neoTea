@@ -31,7 +31,7 @@ t.check(n:lua([[
   end
   return true
 ]]), "in chunks the terminal takes")
--- 800 by 400 pixels at 10 by 20 a cell, no more than 14 rows and 60 columns
+-- 800 by 400 pixels at 8 by 16 a cell, no more than T3's 192 pixels high
 local all = n:lua([[
   local cells, rows = 0, 0
   for _, m in ipairs(vim.api.nvim_buf_get_extmarks(ui.state.buf.conversation, -1, 0, -1, { details = true })) do
@@ -40,8 +40,10 @@ local all = n:lua([[
   end
   return { cells, rows }
 ]])
-t.equal(all, { 56, 14 }, "in proportion")
-n:has("conversation", "screenshot.png", "the name stays below it")
+t.equal(all, { 48, 12 }, "in proportion")
+n:lacks("conversation", "▣ screenshot.png", "the picture stands in for the name")
+n:has("conversation", "▣ notes.txt", "a plain file keeps its row")
+n:has("conversation", "screenshot.png", "but a search finds it")
 t.check(not n:text("conversation"):find("\244\142\187\174"), "the text holds no placeholders to yank")
 n:lua("redraw() redraw()")
 t.equal({ sent("a=t"), #n:calls("image") }, { 1, 1 }, "a redraw sends nothing")
@@ -50,21 +52,61 @@ t.equal({ sent("a=t"), #n:calls("image") }, { 1, 1 }, "a redraw sends nothing")
 n:lua("vim.cmd('hi clear') vim.api.nvim_exec_autocmds('ColorScheme', {})")
 t.check(n:lua("for name, hl in pairs(vim.api.nvim_get_hl(0, {})) do if name:find('^NeoteaImage') then return hl.fg ~= nil end end"), "colours come back")
 
--- Drafts: below the rows of attachments, and the message box makes room
+-- Several share T3's 320 pixel block. This gives the cells of each picture, row by row.
+local function block(count)
+  n:lua([[
+    for _, e in ipairs(api.thread("t2").entries) do
+      if e.kind == "user" then
+        KEPT_FILES, e.attachments = KEPT_FILES or e.attachments, {}
+        for i = 1, ... do e.attachments[i] = { id = "p" .. i, name = "p" .. i .. ".png", size = 5, kind = "image" } end
+      end
+    end
+    redraw()
+  ]], count)
+  n:settle(400)
+  return n:lua([[
+    local out = {}
+    for _, row in ipairs(ui.state.rows.conversation) do
+      local widths = {}
+      for _, s in ipairs(row) do if s.over then widths[#widths + 1] = vim.api.nvim_strwidth(s.over[1]) end end
+      if #widths > 0 then out[#out + 1] = table.concat(widths, "+") end
+    end
+    return out
+  ]])
+end
+local function rows(text, times) local out = {} for i = 1, times do out[i] = text end return out end
+t.equal(block(2), rows("19+20", 12), "two side by side")
+t.equal(block(3), rows("24+15", 12), "a large one and two beside it")
+t.equal(block(4), rows("19+20", 12), "two by two")
+t.equal(block(5), vim.list_extend(rows("19+20", 12), rows("40", 6)), "the odd one takes the whole width")
+-- A click opens the one under the mouse, from a file of our own
+n:lua("vim.ui.open = function(path) VIEWED = path end")
+n:click("conversation", "p5.png")
+n:settle(200)
+t.equal(n:calls("image_file"), { { "t2", "p5" } }, "a click fetches that one")
+t.equal(n:lua("return VIEWED"), "/tmp/p5.png", "and opens it")
+local placed = sent("a=p")
+n:lua("ui.state.cache = {} redraw()")
+t.equal(sent("a=p"), placed, "drawing the block again sends nothing")
+t.equal(#block(12), 5 * 6, "ten pictures at most")
+n:has("conversation", "▣ p12.png", "the others by name")
+n:lua("for _, e in ipairs(api.thread('t2').entries) do if e.kind == 'user' then e.attachments = KEPT_FILES end end VIEWED = nil redraw()")
+
+-- Drafts: above the rows of the other attachments, and the message box makes room
 n:open("t1")
-t.equal(sent("a=d,d=I"), 1, "another thread frees them")
+t.check(sent("a=d,d=I") >= 1, "another thread frees them")
 local function box() return n:lua("return vim.api.nvim_win_get_config(ui.state.win.input).row") end
 local base = box()
 n:lua("require('neotea').attach(...)", one)
 n:settle(300)
-t.equal(box(), base + 5, "a row for the name and four for the picture")
+t.equal(box(), base + 4, "four rows, as T3's 64 pixels")
 t.check(shown() > 0, "the draft's picture is on the screen")
 n:lua("require('neotea').attach('/tmp/notes.txt')")
 n:settle(300)
-t.equal(box(), base + 6, "a plain file has no picture")
+t.equal(box(), base + 5, "a plain file has a row")
 n:lua("vim.ui.open = function(path) VIEWED = path end")
 n:keys("<Esc>", "\\l", "<CR>")
-t.equal(n:lua("return VIEWED"), one, "the first row is still the first attachment")
+t.equal(n:lua("return VIEWED"), one, "the keys start at the first one")
 n:keys("x")
 n:settle(200)
 t.equal(box(), base + 1, "removing it gives the room back")

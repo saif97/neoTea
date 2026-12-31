@@ -88,15 +88,17 @@ function M.retry(S, step_id)
   if step_id and S.bodies[step_id] and S.bodies[step_id].error then S.bodies[step_id] = nil end
 end
 
--- An image attachment as rows, at most `columns` by `lines` cells. Nil while it loads and in a terminal without pictures,
--- and nil and the reason if it can't be shown. `entry` is the id of the message it is in, or nil for the draft.
-local function image(S, a, columns, lines, entry)
+-- An image attachment as rows, at most `columns` by `lines` cells. `entry` is the id of the message it is in, or nil for
+-- the draft. With `cover` it fills that box, and while it loads or if it can't be shown a box with its name or the reason
+-- stands there. Without, that is nil and the reason. Always nil in a terminal without pictures.
+local function image(S, a, columns, lines, entry, cover)
   local id = S.id
   local img = images.get((entry or "draft") .. "/" .. a.id, function(cb) server.image(id, a, cb) end, function()
     if entry then S.cache[entry] = nil end
     S.redraw()
   end)
-  if img and img.id then return images.rows(img, columns, lines) end
+  if img and img.id then return images.rows(img, columns, lines, a.name, cover) end
+  if img and cover then return images.tile(columns, lines, img.error and "Not shown: " .. img.error or a.name) end
   return nil, img and img.error
 end
 
@@ -299,7 +301,9 @@ end
 function drawers.composer(S, ctx)
   -- The rows of attachments change the height of the frame.
   ctx.thumbnails = hook(S, "composer", "thumbnails", ctx)
-  local strip = math.min(#ctx.attachments, S.parts.composer.max_strip) + #ctx.thumbnails
+  local shown = ctx.thumbnails.shown or {}
+  ctx.listed = vim.tbl_filter(function(a) return not shown[a.id] end, ctx.attachments)
+  local strip = math.min(#ctx.listed, S.parts.composer.max_strip) + #ctx.thumbnails
   if strip ~= (S.strip or 0) then
     S.strip = strip
     return M.relayout(S)

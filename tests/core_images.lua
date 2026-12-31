@@ -61,6 +61,11 @@ local path = vim.env.PATH
 vim.fn.mkdir(dir .. "/none")
 vim.env.PATH = dir .. "/none"
 s.body[url] = jpeg
+local opened
+api.image_file(id, { id = "att", name = "photo.png" }, function(...) opened = { ... } end)
+wait("a file", function() return opened end)
+assert(not opened[1] and opened[2]:find("%.jpeg$"), "a file is named for its bytes: " .. vim.inspect(opened))
+equal(vim.fn.readblob(opened[2]), jpeg, "and holds them as they were sent")
 equal(image({ id = "att" }), { "install ImageMagick to show JPEG images" }, "without a tool")
 vim.env.PATH = path
 local cat = vim.fn.exepath("cat")

@@ -185,7 +185,7 @@ Press `<localleader>q` or click the queued count above the message box. Pick a m
 
 Attach files and images to a message with `:NeoteaAttach path` (it completes file names), or without a path for the file in the current buffer. `<localleader>y` attaches the image on your clipboard. On a Mac this needs nothing installed. On Linux it needs `wl-paste` (Wayland) or `xclip` (X11), and says so if there is neither.
 
-Each attachment is a row above the message box with its name, size and state: reading, uploading with its progress, ready, or failed with the reason. `<localleader>l` moves into the rows. `Enter` or a click opens the file (images in your system's viewer, other files in a new tab), and `x` removes it. Removing it deletes the upload on the server.
+Each attachment is a row above the message box, or a picture if the terminal can show it, with its name, size and state: reading, uploading with its progress, ready, or failed with the reason. `<localleader>l` moves into the rows. `Enter` or a click opens the file (images in your system's viewer, other files in a new tab), and `x` removes it. Removing it deletes the upload on the server.
 
 - Files are read on this computer and uploaded to the machine of the thread. A thread on another machine gets its own upload, and nothing goes anywhere else.
 - Limits are T3's: 100 attachments, 10 MB per image, 80 MiB of images, and per file what the machine allows, up to 2 GB. neotea says so when you attach, before it sends anything. Big files are read in pieces, never whole.
@@ -211,6 +211,8 @@ vim.api.nvim_create_autocmd("FileType", {
 
 Images show above the message box and in the conversation, in a terminal with the Kitty graphics protocol and its Unicode placeholders: Kitty and Ghostty, and Rex inside them. neotea asks the terminal when it opens. In any other, you see their names only.
 
+- They have the sizes of T3's web client, at 8 by 16 pixels a cell. One image keeps its proportions, up to 12 rows high. Several share a block 40 columns wide, each cut to fill its part. In the message box each is a square of 4 rows.
+- `Enter` or a click opens one in your system's viewer. In the message box, `<localleader>l` goes to them, `w` to the next, and `x` removes the one under the cursor.
 - There is nothing to install for PNG. JPEG, GIF and WebP need ImageMagick, or on a Mac nothing. GIFs show their first frame.
 - They need `termguicolors`, which Neovim turns on by itself in a true-colour terminal.
 - In a window of fewer than 26 lines, the message box shows names only.
@@ -328,7 +330,7 @@ action  = { "open", thread_id }  -- a name from actions.lua with its arguments, 
 | `key(name)`, `keys` | The label of one key, and the list of all keys: `{ lhs, desc, action, group }`, sorted by `group`, where they work |
 | `is_open(id, default)` | Whether a fold is open. Change it with the action `{ "fold", id, true }` |
 | `body(entry, step)` | A step's `detail` and `diff`, or `loading`, or `error`. Fetches them if needed |
-| `image(attachment, columns, lines, entry_id)` | An image as rows, at most that many cells. Nil while it loads or if the terminal shows none, with the reason if it failed. Leave out `entry_id` for one in the draft |
+| `image(attachment, columns, lines, entry_id, cover)` | An image as rows, at most that many cells. Nil while it loads or if the terminal shows none, with the reason if it failed. With `cover` it fills all of them, and a box with its name stands there until it loads. `entry_id` is nil for one in the draft |
 | `elapsed(entry)` | Seconds a `work` entry has taken so far |
 | `picks(entry_id, question_id)` | What is chosen so far: `chosen`, a set of option positions, and `other`, typed text |
 | `answering(request_id)` | Whether an answer is on its way to the server |
@@ -337,7 +339,7 @@ Some components have more fields:
 
 - `card` and `help`: `width`.
 - `conversation`: `title(ctx)` returns the segments of the top bar.
-- `composer`: `placeholder(ctx)` returns the hint text. `layout(ctx)` returns the frame's height and where the message box sits in it, and makes room for `ctx.strip` rows of attachments above the box. `ctx.attachments` lists them. `thumbnails(ctx)` returns the rows of pictures below them, which `ctx.strip` counts and `render` gets as `ctx.thumbnails`. If you replace `render` and not `thumbnails`, there are none. `ctx.below` is how many lines of the conversation are hidden below its window.
+- `composer`: `placeholder(ctx)` returns the hint text. `layout(ctx)` returns the frame's height and where the message box sits in it, and makes room for `ctx.strip` rows of attachments above the box. `ctx.attachments` lists them. `thumbnails(ctx)` returns the rows of pictures above them, with the ids of those in it in `shown`. `ctx.strip` counts these rows, and `render` gets them as `ctx.thumbnails` and the other attachments as `ctx.listed`. If you replace `render` and not `thumbnails`, there are none. `ctx.below` is how many lines of the conversation are hidden below its window.
 
 ## Tests
 

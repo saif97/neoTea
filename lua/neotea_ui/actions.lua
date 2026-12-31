@@ -529,14 +529,21 @@ function A.attachments(ui)
   if not layout.valid(S, "composer") then return end
   S.want_strip = true
   layout.focus(S, "composer")
-  api.nvim_win_set_cursor(S.win.composer, { 2, 0 })
+  local col, at = 0, 0
+  for _, s in ipairs((S.rows.composer or {})[2] or {}) do
+    if s.key then col = at break end
+    at = at + #s[1]
+  end
+  api.nvim_win_set_cursor(S.win.composer, { 2, col })
 end
 
 local function under_cursor(ui)
   local S = ui.state
-  local row = (S.rows.composer or {})[api.nvim_win_get_cursor(0)[1]]
+  local at = api.nvim_win_get_cursor(0)
+  local seg, row = draw.at(S.rows.composer, at[1], at[2])
+  local key = seg and seg.key or row and row.key
   for _, a in ipairs(attachments_of(ui)) do
-    if row and a.id == row.key then return a end
+    if a.id == key then return a end
   end
 end
 
@@ -550,6 +557,16 @@ function A.open_attachment(ui, id)
       return report(err)
     end
   end
+end
+
+-- One in a message, in the system's viewer too.
+function A.open_image(ui, a)
+  once("image:" .. a.id, function(cb)
+    server.image_file(ui.state.id, a, function(err, path)
+      if err then return cb("could not open the image: " .. err) end
+      cb(select(2, vim.ui.open(path)))
+    end)
+  end)
 end
 
 function A.detach(ui)

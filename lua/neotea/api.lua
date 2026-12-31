@@ -440,6 +440,19 @@ function M.attach_clipboard(id, current, cb)
   end)
 end
 
+-- The bytes of an image in a message of thread `id`, from its machine.
+local function fetch(id, a, cb)
+  local env, _, offline = online(id)
+  if not env then return cb(offline) end
+  local session = env.session
+  session.rpc("assets.createUrl", { resource = { _tag = "attachment", attachmentId = a.id } }, function(err, made)
+    if err then return cb(err) end
+    local url = type(made) == "table" and made.relativeUrl
+    if type(url) ~= "string" or not url:match(ASSET) then return cb("Invalid T3 response") end
+    session.download(url, cb)
+  end)
+end
+
 -- The picture in an image attachment, as PNG: one of a draft, which is a file here, or one in a message of thread `id`.
 -- `cb(err, png)`.
 function M.image(id, a, cb)
@@ -448,14 +461,14 @@ function M.image(id, a, cb)
     attachments.png(bytes, cb)
   end
   if a.path then return attachments.read_image(a.path, got) end
-  local env, _, offline = online(id)
-  if not env then return cb(offline) end
-  local session = env.session
-  session.rpc("assets.createUrl", { resource = { _tag = "attachment", attachmentId = a.id } }, function(err, made)
+  fetch(id, a, got)
+end
+
+-- An image in a message as it was sent, in a temporary file. `cb(err, path)`.
+function M.image_file(id, a, cb)
+  fetch(id, a, function(err, bytes)
     if err then return cb(err) end
-    local url = type(made) == "table" and made.relativeUrl
-    if type(url) ~= "string" or not url:match(ASSET) then return cb("Invalid T3 response") end
-    session.download(url, got)
+    cb(attachments.save_image(bytes))
   end)
 end
 
