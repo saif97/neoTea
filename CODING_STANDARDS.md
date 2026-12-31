@@ -59,6 +59,9 @@ A new default key follows these rules, in this order. `README.md` and `doc/neote
 
 - **One owner per rule.** A decision such as "which threads are visible" is made in one module, and the others read the result. Components receive resolved values, since users replace them.
 - **T3's behaviour is the reference.** Where neotea differs on purpose, the difference is written in `tests/T3.md`, or in an ADR if it was a hard choice.
+- **Look at T3 before you build.** For anything visible, first find out what T3's web client does: sizes, order and labels, one item and many, a click, loading and failure. Its code is minified but searchable in `~/.t3/runtime/versions/<version>/client/assets/`.
+- **T3 decides what is shown, Neovim how you control it.** What appears, how it is arranged and what happens come from T3, as far as a terminal allows. Keys, motions, and opening things in the user's own tools come from Neovim.
+- **Show the match.** The pull request for a visible change has a short table of what T3 does and what neotea does, and a picture of the result. A size or arrangement taken from T3 has a test.
 
 ## Tests
 
