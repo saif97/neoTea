@@ -183,7 +183,7 @@ Press `<localleader>q` or click the queued count above the message box. Pick a m
 
 ## Attachments
 
-Attach files and images to a message with `:NeoteaAttach path` (it completes file names), or without a path for the file in the current buffer. `<localleader>y` attaches the image on your clipboard. It uses the first of `wl-paste`, `xclip` and `pngpaste` that is installed, and says so if there is none.
+Attach files and images to a message with `:NeoteaAttach path` (it completes file names), or without a path for the file in the current buffer. `<localleader>y` attaches the image on your clipboard. On a Mac this needs nothing installed. On Linux it needs `wl-paste` (Wayland) or `xclip` (X11), and says so if there is neither.
 
 Each attachment is a row above the message box with its name, size and state: reading, uploading with its progress, ready, or failed with the reason. `<localleader>l` moves into the rows. `Enter` or a click opens the file (images in your system's viewer, other files in a new tab), and `x` removes it. Removing it deletes the upload on the server.
 

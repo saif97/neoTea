@@ -9,7 +9,7 @@ M.max = { count = 100, image = 10 * MiB, images = 80 * MiB, file = 50 * MiB, dir
 -- What T3 sends for a message that has attachments and no text.
 M.only = "[User attached one or more files without additional text. Respond using the conversation context and the attached files.]"
 M.no_files = "This server does not accept file attachments right now. Remove the files to send."
-M.no_tool = "No clipboard tool found. Install wl-paste (wl-clipboard), xclip or pngpaste to attach an image from the clipboard."
+M.no_tool = "No clipboard tool found. Install wl-paste (wl-clipboard) or xclip to attach an image from the clipboard."
 
 local function megabytes(bytes) return ("%d MB"):format(bytes / MiB) end
 
@@ -185,6 +185,10 @@ local tools = {
   { "wl-paste", "--type", "image/png" },
   { "xclip", "-selection", "clipboard", "-t", "image/png", "-o" },
   { "pngpaste", "-" },
+  -- Every Mac has this one. It cannot print the bytes, so it writes them to the path it is given.
+  { "osascript", "-e", "on run argv", "-e", "set png_data to (the clipboard as «class PNGf»)",
+    "-e", "set fp to open for access POSIX file (item 1 of argv) with write permission",
+    "-e", "write png_data to fp", "-e", "close access fp", "-e", "end run", to_path = true },
 }
 
 -- Put the image on the clipboard in a file of ours, which goes when it is no longer needed. `cb(err, path)`.
@@ -205,6 +209,7 @@ function M.clipboard(cb)
   local path = ("%s/clipboard-%s-%s.png"):format(dir, os.date("%Y%m%d-%H%M%S"), vim.text.hexencode(uv.random(3)))
   local fd = uv.fs_open(path, "w", 384)
   if not fd then return cb("Cannot save the clipboard image") end
+  if argv.to_path then argv = vim.list_extend(vim.list_slice(argv), { path }) end
   local size, big, job = 0, false, nil
   local ok, started = pcall(vim.system, argv, { timeout = 10000, stdout = function(_, data)
     if not data or big then return end
@@ -215,13 +220,14 @@ function M.clipboard(cb)
     end
     uv.fs_write(fd, data, -1)
   end }, vim.schedule_wrap(function(result)
+    local written = uv.fs_fstat(fd).size
     uv.fs_close(fd)
     local function fail(message)
       uv.fs_unlink(path)
       cb(message)
     end
-    if big then return fail("The clipboard image exceeds the " .. megabytes(M.max.image) .. " attachment limit.") end
-    if result.code ~= 0 or size == 0 then return fail("The clipboard has no image (using " .. argv[1] .. ")") end
+    if big or written > M.max.image then return fail("The clipboard image exceeds the " .. megabytes(M.max.image) .. " attachment limit.") end
+    if result.code ~= 0 or written == 0 then return fail("The clipboard has no image (using " .. argv[1] .. ")") end
     cb(nil, path)
   end))
   if not ok then
