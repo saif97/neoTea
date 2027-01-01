@@ -1,5 +1,7 @@
 -- A small T3 server on loopback with real sockets, in the test's own process. Two of them make two machines.
 -- Fields to set: id, token, code (a pairing code), expires_in, protocol, shell, bounded, status[path], body[path], silent, hold (a path: its reply waits for release()).
+-- With `renews` it takes DPoP proofs: `proofs` holds each one decoded, and a renewal of `token` sets it to `next_token`.
+-- `refusal` is the body of the 401 that /oauth/token answers with.
 -- It records `received` (every byte but those of an upload), `calls` (each RPC) and `connections`.
 -- An upload (POST /api/attachments/upload/...) is counted, never kept: `uploads` holds { url, size, first, last, type, count }
 -- for each one, where `first` and `last` are its first and last 32 bytes. Set `upload_status` to refuse them, or `stall_uploads` to take the bytes and never answer.
@@ -112,17 +114,32 @@ function M:request(sock, head, body)
   if self.status[path] then return reply(sock, self.status[path], "{}") end
   if self.body[path] then return reply(sock, 200, self.body[path]) end
   if path == "/.well-known/t3/environment" then
-    return reply(sock, 200, vim.json.encode({ environmentId = self.id, orchestrationProtocolVersion = self.protocol }))
+    return reply(sock, 200, vim.json.encode({ environmentId = self.id, orchestrationProtocolVersion = self.protocol,
+      capabilities = self.renews and { accessTokenRenewal = true } or nil }))
+  end
+  local proof = head:match("\r\nDPoP: ([^\r]+)")
+  if proof then
+    local function decode(part) return vim.json.decode(vim.base64.decode(part:gsub("-", "+"):gsub("_", "/") .. ("="):rep(-#part % 4))) end
+    local h, p, sig = proof:match("^([^.]+)%.([^.]+)%.([^.]+)$")
+    self.proofs = self.proofs or {}
+    self.proofs[#self.proofs + 1] = { header = decode(h), payload = decode(p), signed = h .. "." .. p, signature = sig, path = path }
   end
   if path == "/oauth/token" then
     self.form = {}
     for name, value in body:gmatch("([^&=]+)=([^&]*)") do self.form[name] = vim.uri_decode(value) end
-    if not self.code or self.form.subject_token ~= self.code then return reply(sock, 401, "{}") end
-    self.code = nil
-    return reply(sock, 200, vim.json.encode({ access_token = self.token, token_type = "Bearer", expires_in = self.expires_in or 2592000,
-      scope = self.scope or self.form.scope }))
+    if self.refusal then return reply(sock, 401, self.refusal) end
+    local renewal = self.form.subject_token_type == "urn:ietf:params:oauth:token-type:access_token"
+    if renewal then
+      if not proof or self.form.subject_token ~= self.token then return reply(sock, 401, "{}") end
+      self.token, self.next_token = self.next_token or self.token, nil
+    else
+      if not self.code or self.form.subject_token ~= self.code then return reply(sock, 401, "{}") end
+      self.code = nil
+    end
+    return reply(sock, 200, vim.json.encode({ access_token = self.token, token_type = proof and "DPoP" or "Bearer",
+      expires_in = self.expires_in or (proof and 3600 or 2592000), scope = self.scope or self.form.scope or "" }))
   end
-  if head:match("\r\nAuthorization: Bearer ([^\r]+)") ~= self.token then return reply(sock, 401, "{}") end
+  if head:match("\r\nAuthorization: " .. (proof and "DPoP" or "Bearer") .. " ([^\r]+)") ~= self.token then return reply(sock, 401, "{}") end
   if path == "/ws" then
     self.socket, self.buffer = sock, nil
     return sock:write("HTTP/1.1 101 X\r\nSec-WebSocket-Accept: " .. ws.accept(head:match("Sec%-WebSocket%-Key: ([^\r]+)")) .. "\r\n\r\n")

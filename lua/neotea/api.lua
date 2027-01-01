@@ -14,6 +14,7 @@
 --                  -- revoked, or another server answers at that address)
 --     message,     -- why it is offline or unpaired, fit to show
 --     expires_at,  -- epoch seconds when a paired machine must be paired again
+--     renews,      -- true if the pairing renews itself while used, so expires_at is when it lapses if unused
 --   }
 --
 --   Thread = {
@@ -631,9 +632,13 @@ end
 function M.environments()
   configure()
   return vim.tbl_map(function(env)
-    return { id = env.id, name = env.name, url = env.url, status = env.status, message = env.message, expires_at = env.expires_at }
+    return { id = env.id, name = env.name, url = env.url, status = env.status, message = env.message, expires_at = env.expires_at,
+      renews = env.renews }
   end, environments)
 end
+
+-- Why pairings made here cannot renew themselves, or nil.
+function M.no_renewal() return connection.no_renewal() end
 
 -- Whether start() ran and shutdown() has not.
 function M.started() return started end
@@ -688,6 +693,7 @@ function M.pair(environment_id, link, cb)
     end
     if not now then return cb("This machine is no longer in setup()") end
     now.expires_at = env.expires_at or now.expires_at
+    now.renews = env.renews
     now.link.stop()
     now.session = nil
     if current and current.env == now then close_view(true) end

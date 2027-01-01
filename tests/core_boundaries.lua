@@ -1,7 +1,7 @@
 local function read(path) return table.concat(vim.fn.readfile(path), "\n") end
 
 -- Each module may require only those before it in its list. Its first comment says what it does.
-local core = { "config", "ws", "http", "entries", "connection", "models", "threads", "view", "cache", "attachments", "api" }
+local core = { "config", "ws", "http", "entries", "openssl", "dpop", "connection", "models", "threads", "view", "cache", "attachments", "api" }
 local ui = { "draw", "highlights", "keys", "format", "markdown", "layout", "images", "components",
   "drafts", "requests", "details", "screen", "find", "queue", "completion", "actions", "init" }
 local function rank(order, name)
@@ -29,7 +29,9 @@ for _, dir in ipairs({ "neotea", "neotea_ui" }) do
     for dep in source:gmatch([=[require%s*[(,]?%s*["']([^"']+)["']]=]) do
       local package, target = dep:match("^([%w_]+)%.(.+)$")
       local allowed
-      if entry then
+      if dep == "ffi" then
+        allowed = name == "openssl"
+      elseif entry then
         allowed = dep == "neotea.config" or (name == "health" and dep == "neotea.api") or (name == "init" and dep == "neotea_ui")
       elseif dir == "neotea_ui" and package == "neotea" then
         allowed = target == "config" or (target == "api" and not name:match("^components%."))
