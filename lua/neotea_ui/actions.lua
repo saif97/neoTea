@@ -70,6 +70,13 @@ function A.click(ui)
   ui.run(now.act)
 end
 
+-- The wheel scrolls the window under the mouse, whichever has the focus. Returns false for the other windows.
+function A.wheel_down(ui)
+  local S, win = ui.state, fn.getmousepos().winid
+  if win ~= S.win.conversation and win ~= S.win.sidebar then return false end
+  screen.scroll_down(win, tonumber(vim.o.mousescroll:match("ver:(%d+)")) or 3)
+end
+
 -- Only links that were drawn as links. They are always http or https.
 function A.link(ui)
   local at = api.nvim_win_get_cursor(0)
