@@ -8,5 +8,5 @@ Neovim client for T3 Code, in plain Lua. `lua/neotea/` talks to T3 and `lua/neot
 - Before running `t3` or connecting to a T3 server, read [docs/agents/live-testing.md](docs/agents/live-testing.md). Port 3773 is the user's real server.
 - Before you design a feature or review one, read [CODING_STANDARDS.md](CODING_STANDARDS.md): the principles and the rules.
 - Before you touch connections, tokens, stored copies or the core/interface split, read the decision in `docs/adr/`.
-- Name things as [GLOSSARY.md](GLOSSARY.md) does. Describe how a feature behaves in the [guide](docs/guide.md). Keep the [README](README.md) short.
+- Name things as [GLOSSARY.md](GLOSSARY.md) does. Add to the [README](README.md) or [guide](docs/guide.md) only what a user can't work out by using neotea: setup, limits, security. No walkthroughs of behaviour.
 - Issues, triage labels and domain docs: `docs/agents/`.

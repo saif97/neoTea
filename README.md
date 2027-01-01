@@ -6,18 +6,7 @@ A Neovim client for [T3 Code](https://t3.codes). Read threads, send messages, ap
 
 ![neotea with threads on three machines: pictures in a conversation, approving a command, and sending a screenshot](assets/demo.gif)
 
-It is plain Lua with no plugin dependencies. It opens in its own tab and leaves the rest of your Neovim alone.
-
-## What it does
-
-- Reads and writes threads on one machine or several, filtered by machine or project.
-- Approves requests, answers questions and queues follow-up messages.
-- Attaches files and images, and shows pictures in Kitty and Ghostty.
-- Completes files, commands and skills, and picks the model, effort and permission mode.
-- Opens a thread's changes as a diff buffer.
-- Lets you change highlights and keys, or replace a component.
-
-The [guide](docs/guide.md) says how each of these behaves.
+Plain Lua, no plugin dependencies. The [guide](docs/guide.md) covers pictures, attachments, highlights and custom components.
 
 ## Install
 
@@ -66,10 +55,6 @@ Then pair with each other machine:
 
 A pairing lasts 30 days. `:checkhealth neotea` says when to pair again.
 
-File search with `@` needs `filesystem:read`. If you paired before file search was added, repeat steps 2 and 3 for that machine. neotea replaces older local tokens automatically.
-
-neotea has no TLS. It only connects to this machine and to Tailscale addresses, where Tailscale encrypts the traffic.
-
 ## Commands
 
 | Command | What it does |
@@ -85,12 +70,7 @@ neotea has no TLS. It only connects to this machine and to Tailscale addresses, 
 
 Press `g?` anywhere in neotea to see its keys, grouped by where they work. `:help neotea-keys` has them too, and every mapping has a description for `:map` and which-key.
 
-The defaults follow a few rules:
-
-- Motions, search and visual mode work as in any buffer, and so does editing in the message box. `Tab` is the exception.
-- A plain key acts on what is under the cursor, or moves between areas: `Enter`, `a`, `d`, `i`, `q`.
-- `]t` and `[t` go to the next and previous thread.
-- Everything else starts with `<localleader>`, Vim's prefix for keys of one kind of buffer. It is `\` unless you set `vim.g.maplocalleader`. Set it before neotea opens.
+Keys starting with `<localleader>` use `\` unless you set `vim.g.maplocalleader` before neotea opens.
 
 The name in the last column is what you use to change a key. A name with a dot is T3 Code's own name for the action. A name without one is ours.
 
@@ -134,25 +114,7 @@ The name in the last column is what you use to change a key. A name with a dot i
 | `g?` | Show the keys | `help` |
 | `q` | Close neotea | `close` |
 
-The mouse works too: click a thread, a button, an option or a folded step. `gx` opens a web link, and nothing else.
-
-`a` and `d` only act on a request you have had on screen in full. If part of it is hidden or it has just changed, the first press shows it. When there are several requests, move the cursor to the next one before you press again.
-
-To answer a question, press `Enter` on an option. If there are several questions, press `a` when you are done.
-
-Your draft and its attachments stay with their thread, and a failed send puts the text back. Drafts are lost when you quit Neovim.
-
-## Make it yours
-
-Pass only what you change to `setup()`. This moves one key and turns another off:
-
-```lua
-require("neotea").setup({
-  ui = { keys = { ["chat.new"] = "<localleader>c", ["thread.settle"] = false } },
-})
-```
-
-For highlights, sizes and your own components, see the [guide](docs/guide.md#make-it-yours).
+`a` and `d` only act on a request you have seen in full. To answer a question, press `Enter` on an option, then `a` if there are several questions.
 
 ## Security
 
