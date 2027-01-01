@@ -213,26 +213,36 @@ function M.close_popup(S)
   draw.forget(popup.buf)
 end
 
--- `render(width, height)` returns rows. Called again when the editor is resized.
+-- `render(width, height)` returns rows, and may return `{ title, footer }` for the border. Called again when the editor is
+-- resized.
 function M.popup(S, name, width, render, map)
   M.close_popup(S)
   local buf = M.buffer(name)
-  S.popup = { buf = buf, draw = function()
+  S.popup = { name = name, buf = buf, draw = function()
     local w = math.min(width or vim.o.columns, vim.o.columns - 4)
-    local rows = render(w, vim.o.lines - 5)
+    local rows, frame = render(w, vim.o.lines - 5)
     S.rows.popup = rows
     local h = math.max(1, math.min(#rows, vim.o.lines - 5))
     local config = {
       relative = "editor", row = math.floor((vim.o.lines - h) / 2) - 1, col = math.floor((vim.o.columns - w) / 2) - 1,
       width = w, height = h, border = "rounded", style = "minimal", zindex = 60,
     }
+    if frame then
+      -- Text in a border takes what its group lacks from the user's Normal, not the window's, so ours goes underneath.
+      local function ours(chunks)
+        return vim.tbl_map(function(c) return { c[1], { "NeoteaNormal", c[2] } } end, chunks)
+      end
+      config.title, config.title_pos = ours({ { " " .. frame.title .. " ", "NeoteaHeading" } }), "center"
+      config.footer, config.footer_pos = ours(frame.footer), "center"
+    end
     if S.popup.win then
       api.nvim_win_set_config(S.popup.win, config)
     else
       S.popup.win = api.nvim_open_win(buf, true, config)
       options(S.popup.win, buf)
     end
-    draw.paint(buf, rows)
+    -- The cursor stays on its row's key, if it has one.
+    draw.refresh(S.popup.win, buf, rows)
   end }
   map(buf)
   S.popup.draw()

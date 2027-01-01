@@ -54,7 +54,7 @@ require("neotea").setup({
 })
 ```
 
-The components are `sidebar`, `conversation`, `composer`, `card` and `help`. Each is one file in [lua/neotea_ui/components](../lua/neotea_ui/components). It returns a table with `render(ctx)`, which returns a list of rows. Fields you leave out keep their defaults.
+The components are `sidebar`, `conversation`, `composer`, `card`, `help` and `machines`. Each is one file in [lua/neotea_ui/components](../lua/neotea_ui/components). It returns a table with `render(ctx)`, which returns a list of rows. Fields you leave out keep their defaults.
 
 ```lua
 segment = { "text", "HighlightGroup", bg = "HighlightGroup", act = action, url = "https://..." }
@@ -99,7 +99,8 @@ action  = { "open", thread_id }  -- a name from actions.lua with its arguments, 
 
 Some components have more fields:
 
-- `card` and `help`: `width`.
+- `card`, `help` and `machines`: `width`.
+- `machines`: `footer(ctx)` returns the segments in its bottom border. `ctx.selected` is the machine, `ctx.visible` the ids of those whose threads show, `ctx.counts` its `working` and `needs` threads, and `ctx.show_keys` is set after `g?`.
 - `conversation`: `title(ctx)` returns the segments of the top bar.
 - `composer`: `placeholder(ctx)` returns the hint text. `layout(ctx)` returns the frame's height and where the message box sits in it, and makes room for `ctx.strip` rows of attachments above the box. `ctx.attachments` lists them. `thumbnails(ctx)` returns the rows of pictures above them, with the ids of those in it in `shown`. `ctx.strip` counts these rows, and `render` gets them as `ctx.thumbnails` and the other attachments as `ctx.listed`. If you replace `render` and not `thumbnails`, there are none. `ctx.below` is how many lines of the conversation are hidden below its window.
 

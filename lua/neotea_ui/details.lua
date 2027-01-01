@@ -16,6 +16,27 @@ function M.of(S, thread)
   return d
 end
 
+-- The load of a machine, for the popup of machines. Empty until it answers.
+function M.load(S, machine, redraw)
+  local d, now = S.load, vim.uv.now() / 1000
+  if not d or d.id ~= machine.id then
+    d = { id = machine.id, value = {} }
+    S.load = d
+  end
+  if machine.status ~= "online" then d.value, d.asked = {}, nil
+  elseif not d.busy and now - (d.asked or -math.huge) >= every.machine then
+    d.busy, d.asked = true, now
+    server.machine(machine.id, function(err, value)
+      d.busy = nil
+      value = not err and value or {}
+      if S.load ~= d or vim.deep_equal(d.value, value) then return end
+      d.value = value
+      redraw()
+    end)
+  end
+  return d.value
+end
+
 -- Ask for what is old, and call `redraw` if an answer differs. Called only for a card on screen.
 function M.look(S, thread, redraw)
   local d, now = M.of(S, thread), vim.uv.now() / 1000

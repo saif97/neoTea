@@ -9,7 +9,7 @@ local hint_ns = api.nvim_create_namespace("neotea-hint")
 local components = {
   sidebar = require("neotea_ui.components.sidebar"), conversation = require("neotea_ui.components.conversation"),
   composer = require("neotea_ui.components.composer"), card = require("neotea_ui.components.card"),
-  help = require("neotea_ui.components.help"),
+  help = require("neotea_ui.components.help"), machines = require("neotea_ui.components.machines"),
 }
 
 -- The components with the user's replacements merged in.
@@ -130,6 +130,15 @@ function M.shown_machines(S)
   return vim.tbl_filter(function(m) return S.machines[m.id] end, server.environments())
 end
 
+-- The machine selected in the popup of machines.
+function M.selected_machine(S)
+  local machines = server.environments()
+  for _, m in ipairs(machines) do
+    if m.id == S.machine then return m end
+  end
+  return machines[1]
+end
+
 -- Projects of a machine that is not shown do not count, but stay chosen for when it is.
 function M.shown_projects(S)
   if not next(S.projects) then return {} end
@@ -224,8 +233,7 @@ local function context(S, name, extra)
       return open
     end,
     key = function(action) return keys.label(action, S.config.keys) end,
-    -- One machine has nothing to pick from.
-    keys = vim.tbl_filter(function(k) return #machines > 1 or k.action ~= "machine" end, keys.help(S.config.keys)),
+    keys = keys.help(S.config.keys),
   }, extra or {})
 end
 
@@ -370,6 +378,7 @@ function M.redraw(S, keep_list)
   if M.thread(S) then S.seen = S.id end
   for _, name in ipairs({ "conversation", "composer", "card" }) do M.draw(S, name) end
   if not keep_list then M.draw(S, "sidebar") end
+  if S.popup and S.popup.name == "machines" then S.popup.draw() end
 end
 
 function M.relayout(S)
@@ -381,13 +390,33 @@ function M.relayout(S)
     requests.forget_read(S)
   end
   M.redraw(S)
-  if S.popup then S.popup.draw() end
+  if S.popup and S.popup.name ~= "machines" then S.popup.draw() end
+end
+
+-- What the popup of machines shows on top of the rest.
+local function machine_context(S, redraw)
+  local selected, counts, visible = M.selected_machine(S), { working = 0, needs = 0 }, {}
+  for _, t in ipairs(server.threads()) do
+    if t.environment == selected.id and counts[t.status] and not t.settled then counts[t.status] = counts[t.status] + 1 end
+  end
+  for _, m in ipairs(server.environments()) do visible[m.id] = next(S.machines) == nil or S.machines[m.id] == true end
+  return { selected = selected, counts = counts, visible = visible, show_keys = S.machine_keys,
+    stats = details.load(S, selected, redraw) }
 end
 
 -- `map(buf)` adds the keys.
 function M.popup(S, name, map)
   layout.popup(S, name, S.parts[name].width, function(width, height)
-    return render(S, name, context(S, name, { width = width, height = height, focused = true }))
+    local extra = { width = width, height = height, focused = true }
+    if name == "machines" then
+      extra = vim.tbl_extend("error", extra, machine_context(S, function()
+        if S.popup and S.popup.name == name then S.popup.draw() end
+      end))
+    end
+    local ctx = context(S, name, extra)
+    local rows = render(S, name, ctx)
+    local footer = S.parts[name].footer
+    return rows, footer and { title = "Machines", footer = hook(S, name, "footer", ctx) }
   end, map)
 end
 

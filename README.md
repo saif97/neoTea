@@ -61,6 +61,15 @@ Then pair with each other machine:
 
 A pairing lasts 30 days. `:checkhealth neotea` says when to pair again.
 
+`<localleader>M` shows every machine, with its load and why it is not online. In it:
+
+| Key | What it does | Name |
+|---|---|---|
+| `Space` | Show or hide the machine's threads | `toggleMachine` |
+| `p` | Pair with the machine | `pairMachine` |
+| `r` | Connect to it again | `reconnectMachine` |
+| `x` | Forget the pairing. To end its access too, revoke it in T3 on that machine | `forgetMachine` |
+
 ## Commands
 
 | Command | What it does |
@@ -103,7 +112,7 @@ To change a key, use its name from the last column. See [Customizing](docs/guide
 | `j`, `k` | Move in the thread list | `down`, `up` |
 | `<localleader>n` | New thread | `chat.new` |
 | `<localleader>/` | Find a thread in your own picker: all machines or the projects shown, settled ones last | `find` |
-| `<localleader>M` | Show the threads of some machines, or of all | `machine` |
+| `<localleader>M` | Show the machines | `machine` |
 | `<localleader>P` | Show the threads of some projects, or of all | `project` |
 | `<localleader>m` | Choose the model | `modelPicker.toggle` |
 | `<localleader>e` | Choose the effort | `composer.effort` |

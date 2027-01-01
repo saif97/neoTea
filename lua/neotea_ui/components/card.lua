@@ -25,12 +25,7 @@ function M.render(ctx)
       { ("━"):rep(size - full), "NeoteaLine" } }, { { text, "NeoteaText" } })
   end
   local function amount(label, value)
-    if not value then return end
-    local size, unit = 2 ^ 30, "GB"
-    if value.total >= 1000 * size then size, unit = 2 ^ 40, "TB" end
-    -- Three digits leave no room for decimals.
-    local text = value.total >= 100 * size and "%.0f / %.0f " or "%.1f / %.1f "
-    bar(label, value.used / value.total, text:format(value.used / size, value.total / size) .. unit)
+    if value then bar(label, value.used / value.total, format.bytes(value.used, value.total)) end
   end
 
   group(function()

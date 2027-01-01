@@ -173,43 +173,30 @@ end
 
 local function project_label(p) return draw.line(p.title) .. (screen.several() and " (" .. draw.line(p.host) .. ")" or "") end
 
--- What the list can be limited to. `field` of the state holds the ids chosen, until neotea is closed.
-local limits = {
-  machine = { field = "machines", prompt = "Show threads from (Esc when done)", all = "All machines",
-    list = screen.machines, shown = screen.shown_machines,
-    label = function(m) return draw.line(m.name) .. (m.status ~= "online" and "  (" .. format.machine_trouble(m) .. ")" or "") end },
-  project = { field = "projects", prompt = "Show threads in (Esc when done)", all = "All projects",
-    list = screen.projects, shown = screen.shown_projects, label = project_label },
-}
-
--- vim.ui.select gives one choice, so each one adds or removes an item and the picker opens again.
-local function limit(ui, kind)
-  local S, l = ui.state, limits[kind]
-  local none = #l.shown(S) == 0
+-- vim.ui.select gives one choice, so each one adds or removes a project and the picker opens again.
+local function limit(ui)
+  local S = ui.state
+  local none = #screen.shown_projects(S) == 0
   local function item(i)
-    if i.all then return (none and "● " or "  ") .. l.all end
-    return (S[l.field][i.id] and "● " or "  ") .. l.label(i)
+    if i.all then return (none and "● " or "  ") .. "All projects" end
+    return (S.projects[i.id] and "● " or "  ") .. project_label(i)
   end
-  vim.ui.select(vim.list_extend({ { all = true } }, l.list(S)), { prompt = l.prompt, format_item = item }, function(choice)
+  local items = vim.list_extend({ { all = true } }, screen.projects(S))
+  vim.ui.select(items, { prompt = "Show threads in (Esc when done)", format_item = item }, function(choice)
     if not choice or ui.state ~= S or not screen.on_screen(S) then return end
-    if choice.all then S[l.field] = {} else S[l.field][choice.id] = not S[l.field][choice.id] or nil end
+    if choice.all then S.projects = {} else S.projects[choice.id] = not S.projects[choice.id] or nil end
     screen.redraw(S)
     layout.reveal(S, "sidebar", "new")
     if choice.all then return end
-    vim.schedule(function() if ui.state == S and screen.on_screen(S) then limit(ui, kind) end end)
+    vim.schedule(function() if ui.state == S and screen.on_screen(S) then limit(ui) end end)
   end)
-end
-
-function A.machine(ui)
-  if not screen.several() then return notify("There is only one machine.", vim.log.levels.INFO) end
-  limit(ui, "machine")
 end
 
 function A.project(ui)
   local all = server.projects()
   if #all == 0 then return notify("There are no projects yet. Add one in T3 Code.") end
   if #all == 1 then return notify("There is only one project.", vim.log.levels.INFO) end
-  limit(ui, "project")
+  limit(ui)
 end
 
 function A.find(ui) require("neotea_ui.find")(ui) end
@@ -246,6 +233,79 @@ A["chat.new"] = function(ui)
     if to_front(t.project_id) then break end
   end
   vim.ui.select(projects, { prompt = "New thread in", format_item = project_label }, start)
+end
+
+---------------------------------------------------------------- machines
+-- The selection follows the cursor, so every motion works. It starts on the open thread's machine.
+function A.machine(ui)
+  local S = ui.state
+  local t = screen.thread(S)
+  S.machine, S.machine_keys, S.load = t and t.environment, false, nil
+  screen.popup(S, "machines", function(buf)
+    keys.map(buf, "m", S.config.keys, ui)
+    api.nvim_create_autocmd("CursorMoved", { buffer = buf, callback = function()
+      if not S.popup or S.popup.buf ~= buf then return end
+      local row = S.rows.popup[api.nvim_win_get_cursor(S.popup.win)[1]]
+      if row and row.key and row.key ~= screen.selected_machine(S).id then
+        S.machine = row.key
+        S.popup.draw()
+      end
+    end })
+  end)
+  -- g? shows the keys here, not closes.
+  vim.keymap.set("n", keys.lhs("help", S.config.keys) or "g?", function()
+    S.machine_keys = not S.machine_keys
+    S.popup.draw()
+  end, { buffer = S.popup.buf, nowait = true, desc = "neotea: show these keys" })
+  local id = screen.selected_machine(S).id
+  for line, row in ipairs(S.rows.popup) do
+    if row.key == id then api.nvim_win_set_cursor(S.popup.win, { line, 0 }) end
+  end
+end
+
+-- The machine the popup's keys act on, and whether there is one to act on.
+local function selected(ui)
+  local S = ui.state
+  return S.popup and S.popup.name == "machines" and not S.machine_keys and screen.selected_machine(S) or nil
+end
+
+function A.toggleMachine(ui)
+  local S, m = ui.state, selected(ui)
+  if not m then return end
+  -- No limit means all, so start from there.
+  local shown, count, all = {}, 0, true
+  for _, other in ipairs(screen.machines()) do
+    local on = next(S.machines) == nil or S.machines[other.id] == true
+    if other.id == m.id then on = not on end
+    if on then shown[other.id], count = true, count + 1 else all = false end
+  end
+  if count == 0 then return notify("At least one machine has to show.", vim.log.levels.INFO) end
+  S.machines = all and {} or shown
+  screen.redraw(S)
+  layout.reveal(S, "sidebar", "new")
+end
+
+function A.pairMachine(ui)
+  local m = selected(ui)
+  if not m then return end
+  if not m.url then return notify("This machine needs no pairing.", vim.log.levels.INFO) end
+  ui.pair(m.name)
+end
+
+function A.reconnectMachine(ui)
+  local m = selected(ui)
+  if m then server.reconnect(m.id) end
+end
+
+function A.forgetMachine(ui)
+  local S, m = ui.state, selected(ui)
+  if not m then return end
+  if not m.url then return notify("This machine needs no pairing.", vim.log.levels.INFO) end
+  local prompt = "Forget the pairing with " .. draw.line(m.name) .. "?"
+  vim.ui.select({ "Forget", "Cancel" }, { prompt = prompt }, function(choice)
+    if choice ~= "Forget" or ui.state ~= S then return end
+    server.forget(m.id, report)
+  end)
 end
 
 ---------------------------------------------------------------- model, effort and permission mode
