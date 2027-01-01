@@ -6,11 +6,17 @@ A Neovim client for [T3 Code](https://t3.codes). Read threads, send messages, ap
 
 ![neotea with threads on three machines: pictures in a conversation, approving a command, and sending a screenshot](assets/demo.gif)
 
-Plain Lua, no plugin dependencies. The [guide](docs/guide.md) covers pictures, attachments, highlights and custom components.
+Plain Lua, no plugin dependencies.
 
 ## Install
 
 You need Neovim 0.12, a true-colour terminal, and T3 Code on this machine or on another one in your Tailscale network. neotea speaks T3's protocol 2 and was last checked with server 0.1.18. For this machine, the `t3` command must be on your `PATH`.
+
+Optional:
+
+- Pictures: a terminal with the Kitty graphics protocol and Unicode placeholders, such as Kitty or Ghostty.
+- JPEG, GIF and WebP pictures: ImageMagick, except on a Mac.
+- Pasting images on Linux: `wl-paste` or `xclip`.
 
 With [lazy.nvim](https://github.com/folke/lazy.nvim):
 
@@ -72,7 +78,7 @@ Press `g?` anywhere in neotea to see its keys, grouped by where they work. `:hel
 
 Keys starting with `<localleader>` use `\` unless you set `vim.g.maplocalleader` before neotea opens.
 
-The name in the last column is what you use to change a key. A name with a dot is T3 Code's own name for the action. A name without one is ours.
+To change a key, use its name from the last column. See [Customizing](docs/guide.md).
 
 | Key | What it does | Name |
 |---|---|---|
@@ -85,7 +91,7 @@ The name in the last column is what you use to change a key. A name with a dot i
 | `<localleader>y` | Attach the image on the clipboard | `pasteImage` |
 | `<localleader>l` | Go to the attachments above the message box | `attachments` |
 | `x`, `dd` | In the attachments: remove the one under the cursor | `detach` |
-| `Ctrl-Space` | Ask for completions in insert mode | `complete` |
+| `Ctrl-Space` | In insert mode: complete `@` files, `/` commands and `$` skills | `complete` |
 | `Ctrl-j`, `Shift-Enter` | New line in the message | `newline` |
 | `Esc` | Back to the conversation | `leave` |
 | `Enter` | Open, unfold or pick what is under the cursor. In the attachments: open the file | `activate` |
@@ -116,19 +122,25 @@ The name in the last column is what you use to change a key. A name with a dot i
 
 `a` and `d` only act on a request you have seen in full. To answer a question, press `Enter` on an option, then `a` if there are several questions.
 
+## Limits
+
+- Drafts and their attachments are lost when you quit Neovim.
+- Attachments follow T3's limits: 100 per message, 10 MB per image, 80 MiB of images, and up to 2 GB for other files.
+
 ## Security
 
 neotea has no TLS, and connects only to this machine and to Tailscale addresses.
 
 - Another device in your tailnet could pose as your T3 server and receive the token. Only pair with machines in a tailnet you trust ([#24](https://github.com/saif97/neoTea/issues/24)).
 - On a computer you share with others, another user could take T3's port while it is stopped and receive the token.
-- Tokens and copies of threads are files that only your user can read. The copies are plain text.
+- Tokens and copies of threads are files that only your user can read.
+- Copies of opened threads are plain text, in `stdpath("cache")/neotea/threads/`. They expire after 30 days, and you can delete them at any time.
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Development
 
-`make test` runs everything in headless Neovim. The interface tests use fake data from `tests/mock_api.lua`, so they need no server.
+`make test` runs everything in headless Neovim.
 
 `make lint` runs [Selene](https://github.com/Kampfkarren/selene), which you install yourself. `make hooks`, once per clone, turns on the hook that refuses commits on `main`.
 

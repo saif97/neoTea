@@ -1,56 +1,10 @@
-# Guide
+# Customizing neotea
 
-Install and keys are in the [README](../README.md).
+Pass only what you change to `setup()`.
 
-## Several machines
+## Highlights
 
-- neotea keeps plain-text copies of opened threads in `stdpath("cache")/neotea/threads/`. They expire after 30 days, and you can delete them at any time.
-
-## Queued messages
-
-`Ctrl-s` queues a message for after the current turn. `<localleader>q` starts, steers, edits or removes one.
-
-## Attachments
-
-- `<localleader>y` on Linux needs `wl-paste` or `xclip`.
-- Limits are T3's: 100 attachments, 10 MB per image, 80 MiB of images, and other files up to 2 GB.
-- Drafts and attachments are lost when you quit Neovim.
-
-To attach from oil.nvim with `gA`:
-
-```lua
-vim.api.nvim_create_autocmd("FileType", {
-  pattern = "oil",
-  callback = function(e)
-    vim.keymap.set("n", "gA", function()
-      local entry = require("oil").get_cursor_entry()
-      if entry and entry.type == "file" then require("neotea").attach(require("oil").get_current_dir() .. entry.name) end
-    end, { buffer = e.buf, desc = "Attach to neotea" })
-  end,
-})
-```
-
-## Pictures
-
-Pictures need a terminal with the Kitty graphics protocol and Unicode placeholders, such as Kitty or Ghostty. JPEG, GIF and WebP also need ImageMagick, except on a Mac.
-
-## Changes
-
-To send a thread's patch to another tool:
-
-```lua
-local api = require("neotea.api")
-api.diff(api.threads()[1].id, function(err, patch)
-  if err then return vim.notify(err) end
-  vim.fn.writefile(vim.split(patch, "\n"), "/tmp/thread.patch", "b")
-end)
-```
-
-## Make it yours
-
-Pass changes to `setup()`. You only list what you change.
-
-Change a highlight. It is merged over the default. Only names that start with `Neotea` work. [highlights.lua](../lua/neotea_ui/highlights.lua) lists them all, without that prefix.
+Yours are merged over the defaults. Only names that start with `Neotea` work. [highlights.lua](../lua/neotea_ui/highlights.lua) lists them all, without that prefix.
 
 ```lua
 require("neotea").setup({
@@ -58,7 +12,9 @@ require("neotea").setup({
 })
 ```
 
-Change a key, or turn it off with `false`.
+## Keys
+
+Use the names from the [key table](../README.md#keys). `false` turns a key off.
 
 ```lua
 require("neotea").setup({
@@ -66,7 +22,19 @@ require("neotea").setup({
 })
 ```
 
-Replace a component. This one shows a smaller info card.
+## Sizes
+
+`sidebar_width` (46) and `text_width` (100):
+
+```lua
+require("neotea").setup({
+  ui = { sidebar_width = 36 },
+})
+```
+
+## Components
+
+You can replace any part of the screen. This shows a smaller info card.
 
 ```lua
 require("neotea").setup({
@@ -85,10 +53,6 @@ require("neotea").setup({
   },
 })
 ```
-
-Two more options set sizes: `sidebar_width` (46) and `text_width` (100). You can also drag the sidebar's edge or use `<C-w><` and `<C-w>>`. That width lasts until you close neotea.
-
-### Components
 
 The components are `sidebar`, `conversation`, `composer`, `card` and `help`. Each is one file in [lua/neotea_ui/components](../lua/neotea_ui/components). It returns a table with `render(ctx)`, which returns a list of rows. Fields you leave out keep their defaults.
 
@@ -138,3 +102,29 @@ Some components have more fields:
 - `card` and `help`: `width`.
 - `conversation`: `title(ctx)` returns the segments of the top bar.
 - `composer`: `placeholder(ctx)` returns the hint text. `layout(ctx)` returns the frame's height and where the message box sits in it, and makes room for `ctx.strip` rows of attachments above the box. `ctx.attachments` lists them. `thumbnails(ctx)` returns the rows of pictures above them, with the ids of those in it in `shown`. `ctx.strip` counts these rows, and `render` gets them as `ctx.thumbnails` and the other attachments as `ctx.listed`. If you replace `render` and not `thumbnails`, there are none. `ctx.below` is how many lines of the conversation are hidden below its window.
+
+## From Lua
+
+Attach a file from [oil.nvim](https://github.com/stevearc/oil.nvim) with `gA`:
+
+```lua
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = "oil",
+  callback = function(e)
+    vim.keymap.set("n", "gA", function()
+      local entry = require("oil").get_cursor_entry()
+      if entry and entry.type == "file" then require("neotea").attach(require("oil").get_current_dir() .. entry.name) end
+    end, { buffer = e.buf, desc = "Attach to neotea" })
+  end,
+})
+```
+
+Save the newest thread's patch, while neotea is open:
+
+```lua
+local api = require("neotea.api")
+api.diff(api.threads()[1].id, function(err, patch)
+  if err then return vim.notify(err) end
+  vim.fn.writefile(vim.split(patch, "\n"), "/tmp/thread.patch", "b")
+end)
+```
