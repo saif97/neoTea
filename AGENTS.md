@@ -4,7 +4,7 @@ Neovim client for T3 Code, in plain Lua. `lua/neotea/` talks to T3 and `lua/neot
 
 - Work on a branch from `origin/main` in your own worktree, and merge through a pull request. Others share the main checkout.
 - Work on an issue with `/close-issue` and the skills it calls. The base is `main`.
-- Run `make test` and `make lint` before each push, and put the result in the pull request. There is no CI.
+- Run `make test` and `make lint` before each push, and put the result in the pull request. CI runs both on Neovim 0.12 and 0.13.
 - Before running `t3` or connecting to a T3 server, read [docs/agents/live-testing.md](docs/agents/live-testing.md). Port 3773 is the user's real server.
 - Before you design a feature or review one, read [CODING_STANDARDS.md](CODING_STANDARDS.md): the principles and the rules.
 - Before you touch connections, tokens, stored copies or the core/interface split, read the decision in `docs/adr/`.
