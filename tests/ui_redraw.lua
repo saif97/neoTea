@@ -94,6 +94,52 @@ n:settle()
 t.equal(n:lua(filled), true, "a taller window is filled")
 n:keys("G")
 
+-- The wheel never draws a frame past the end, whichever window has the focus, and the thread list stops too
+n:lua([[
+  PAST, FRAMES = 0, 0
+  vim.api.nvim_set_decoration_provider(vim.api.nvim_create_namespace("frames"), { on_win = function(_, win, buf, top)
+    if win ~= ui.state.win.conversation and win ~= ui.state.win.sidebar then return end
+    FRAMES = FRAMES + 1
+    PAST = math.max(PAST, top - math.max(0, vim.api.nvim_buf_line_count(buf) - vim.fn.getwininfo(win)[1].height))
+  end })
+]])
+local top = "return vim.fn.line('w0', ui.state.win[...])"
+local list_end = "local i = vim.fn.getwininfo(ui.state.win.sidebar)[1] return math.max(1, vim.api.nvim_buf_line_count(i.bufnr) - i.height + 1)"
+n:lua("vim.o.lines = 20")
+n:settle()
+t.check(n:lua(list_end) > 1, "the thread list does not fit")
+for _, column in ipairs({ 60, 5 }) do
+  local name = column == 60 and "conversation" or "sidebar"
+  n:lua("vim.api.nvim_win_call(ui.state.win[...], function() vim.cmd('normal! gg') end)", name)
+  n:mouse("down", { 5, column }, "wheel")
+  t.equal(n:lua(top, name), 4, "one turn of the wheel scrolls three lines: " .. name)
+end
+for _, focus in ipairs({ "<Esc><Esc>G", "i" }) do
+  n:keys(focus)
+  for _, column in ipairs({ 60, 5 }) do
+    -- Not a multiple of the wheel's three lines, so the last step is a short one.
+    n:lua("vim.o.mousescroll = 'ver:2'")
+    for _ = 1, 2 do n:mouse("up", { 5, column }, "wheel") end
+    n:lua("vim.o.mousescroll = 'ver:3'")
+    for _ = 1, 30 do n:mouse("down", { 5, column }, "wheel") end
+  end
+  t.equal(n:lua(filled), true, "the wheel stops at the end of the conversation")
+  t.equal(n:lua(top, "sidebar"), n:lua(list_end), "the wheel stops at the end of the thread list")
+end
+t.check(n:lua("return FRAMES") > 0, "frames were recorded")
+t.equal(n:lua("return PAST"), 0, "no frame was drawn past the end")
+n:keys("<Esc><Esc>")
+n:lua("vim.api.nvim_set_current_win(ui.state.win.sidebar)")
+n:keys("G", "zt")
+t.equal(n:lua(top, "sidebar"), n:lua(list_end), "keys stop at the end of the thread list")
+n:lua("vim.api.nvim_set_current_win(ui.state.win.conversation) vim.o.lines = 45")
+n:settle()
+n:keys("G", "V")
+n:mouse("up", { 5, 60 }, "wheel")
+n:mouse("down", { 5, 60 }, "wheel")
+t.equal(n:mode(), "V", "the wheel keeps a selection")
+n:keys("<Esc>", "G")
+
 -- Another tab: nothing is drawn, and it catches up on return
 n:lua("vim.cmd('tabnext')")
 n:lua("api.stream('long', '\\n\\nparagraph 10')")
