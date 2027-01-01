@@ -13,6 +13,7 @@ t.equal(n:lua(at_end), true, "follows the end")
 n:keys("200G", "zz", "5l")
 local before = n:lua(view)
 for i = 1, 5 do n:lua("api.stream('long', '\\n\\nparagraph ' .. ...)", i) n:settle(60) end
+n:idle() -- a slow draw can be further off than settle() waits
 n:has("conversation", "paragraph 5")
 t.equal(n:lua(view), before, "a redraw while scrolled up keeps the view")
 
