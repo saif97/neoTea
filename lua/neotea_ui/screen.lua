@@ -266,24 +266,44 @@ end
 
 local drawers = {}
 
--- After the conversation was drawn or scrolled: leave no empty rows below its end, and count the rows
--- hidden there. Returns whether the count changed, for the composer to show.
-local function fit(S)
-  local win, count = S.win.conversation, api.nvim_buf_line_count(S.buf.conversation)
+-- The rows hidden below a window. Negative when it shows empty rows below the end.
+local function below(win)
   local info = vim.fn.getwininfo(win)[1]
-  local last = math.max(1, count - info.height + 1)
-  local top = math.min(info.topline, last)
-  if top ~= info.topline then api.nvim_win_call(win, function() vim.fn.winrestview({ topline = top }) end) end
-  local changed = S.below ~= last - top
-  S.below = last - top
-  return changed
+  return math.max(1, api.nvim_buf_line_count(info.bufnr) - info.height + 1) - info.topline
+end
+
+-- After a window was drawn or scrolled: leave no empty rows below its end. Returns the rows hidden there.
+local function fit(win)
+  local hidden = below(win)
+  if hidden < 0 then
+    api.nvim_win_call(win, function() vim.fn.winrestview({ topline = vim.fn.winsaveview().topline + hidden }) end)
+  end
+  return math.max(0, hidden)
+end
+
+-- Fit the conversation and count what is hidden. Returns whether the count changed, for the composer to show.
+local function fit_conversation(S)
+  local before = S.below
+  S.below = fit(S.win.conversation)
+  return S.below ~= before
+end
+
+-- Scroll a window down by at most `lines`, and never past its end. fit() alone is too late for the wheel:
+-- Neovim can draw the empty rows first.
+function M.scroll_down(win, lines)
+  lines = math.min(lines, below(win))
+  if lines > 0 then api.nvim_win_call(win, function() vim.cmd(("normal! %d\5"):format(lines)) end) end
+end
+
+function M.sidebar_scrolled(S)
+  if layout.valid(S, "sidebar") then fit(S.win.sidebar) end
 end
 
 -- The conversation scrolled by `lines`. The wheel can reach the end without taking the cursor there, so the next
 -- draw follows from here too. Not from a request: the cursor says which one a key is for.
 function M.scrolled(S, lines)
   if not layout.valid(S, "conversation") then return end
-  if fit(S) then M.draw(S, "composer") end
+  if fit_conversation(S) then M.draw(S, "composer") end
   local row = (S.rows.conversation or {})[api.nvim_win_get_cursor(S.win.conversation)[1]]
   if S.below > 0 then S.follow = false elseif lines > 0 and row and not S.shown[row.key] then S.follow = true end
 end
@@ -300,7 +320,7 @@ function drawers.conversation(S, ctx)
   local follow = S.follow or api.nvim_win_get_cursor(win)[1] >= api.nvim_buf_line_count(buf)
   S.follow = false
   refresh(S, "conversation", rows, follow)
-  local changed = fit(S)
+  local changed = fit_conversation(S)
   S.placed = api.nvim_win_get_cursor(win)
   requests.place(S)
   if changed then M.draw(S, "composer") end
@@ -337,6 +357,7 @@ function drawers.sidebar(S, ctx)
   local win = S.win.sidebar
   local before = (S.rows.sidebar or {})[api.nvim_win_get_cursor(win)[1]]
   refresh(S, "sidebar", render(S, "sidebar", ctx))
+  fit(win)
   -- Settling must not hit a thread that has just moved under the cursor.
   local now = S.rows.sidebar[api.nvim_win_get_cursor(win)[1]]
   if before and now and before.key ~= now.key then S.slid_at = vim.uv.hrtime() end

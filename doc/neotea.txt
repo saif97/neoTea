@@ -4,7 +4,7 @@
 NEOTEA                                                                *neotea*
 
 Read T3 Code threads, send messages, approve requests and review changes.
-Run |:Neotea| to start. The README has the full guide.
+Run |:Neotea| to start. Install and setup are in the README.
 
 ==============================================================================
 COMMANDS                                                     *neotea-commands*
@@ -132,10 +132,6 @@ x                detach
 
 In the attachments, Enter opens the file. Of the keys above, only i, q, g? and
 <localleader>y work there too.
-
-Images show as pictures in a terminal with the Kitty graphics protocol and its
-Unicode placeholders, such as Kitty and Ghostty. Formats other than PNG need
-ImageMagick, or on a Mac nothing.
 
 Machines ~
 

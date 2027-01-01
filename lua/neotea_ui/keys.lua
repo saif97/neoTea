@@ -133,6 +133,10 @@ function M.map(buf, area, user, ui)
     end, { expr = true })
     map({ "n", "i", "x" }, "<" .. count .. "LeftRelease>", function() ui.key(buf, "click") end)
   end
+  local wheel = "<ScrollWheelDown>"
+  map({ "n", "i", "x" }, wheel, function()
+    if ui.key(buf, "wheel_down") == false then vim.api.nvim_feedkeys(vim.keycode(wheel), "n", false) end
+  end)
   if area ~= "i" then
     -- Neovim's own gx would open any path or URI in the text.
     map({ "n", "x" }, "gx", function() ui.key(buf, "link") end, { desc = "neotea: open the web link under the cursor" })

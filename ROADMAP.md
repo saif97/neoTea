@@ -4,7 +4,7 @@ Plans live in [GitHub Issues](https://github.com/saif97/neoTea/issues). Those la
 
 ## Left to the web app
 
-Settings, provider sign-in, HTML renders, MCP apps, browser and device previews, voice, usage charts, and workflow and schedule editors. A key to open the current thread in the browser covers these.
+Settings, provider sign-in, HTML renders, MCP apps, browser and device previews, voice, usage charts, and workflow and schedule editors. Use the web app for these.
 
 ## Not yet
 
