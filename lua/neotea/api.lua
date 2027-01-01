@@ -673,6 +673,33 @@ function M.refresh()
   end
 end
 
+-- Drop the connection and start a new one, which reads the token again.
+local function restart(env)
+  env.link.stop()
+  env.session = nil
+  lost(env)
+  if current and current.env == env then close_view(true) end
+  env.link.start()
+end
+
+-- Connect to a machine again, now.
+function M.reconnect(environment_id)
+  configure()
+  local env = route(environment_id .. "/-")
+  if env and started then restart(env) end
+end
+
+-- Delete the token of a paired machine and disconnect. `cb(err)`.
+function M.forget(environment_id, cb)
+  configure()
+  local env = route(environment_id .. "/-")
+  if not env then return cb("There is no such environment") end
+  local err = connection.forget(env)
+  if err then return cb(err) end
+  if started then restart(env) end
+  cb()
+end
+
 -- Trade a link from `t3 pair` for a token, then connect.
 function M.pair(environment_id, link, cb)
   configure()
@@ -688,10 +715,7 @@ function M.pair(environment_id, link, cb)
     end
     if not now then return cb("This machine is no longer in setup()") end
     now.expires_at = env.expires_at or now.expires_at
-    now.link.stop()
-    now.session = nil
-    if current and current.env == now then close_view(true) end
-    now.link.start()
+    restart(now)
     cb()
   end)
 end
@@ -1002,11 +1026,11 @@ function M.diff(id, cb)
 end
 
 ---------------------------------------------------------------- details
--- Each takes the id of a thread, or of a project for a thread that does not exist yet.
+-- Each takes the id of a thread, or of a project for a thread that does not exist yet. `machine` also takes a machine's.
 
 -- The load of its machine: `cpu` from 0 to 1, `memory` and `disk` as { used, total } in bytes. Nil for what T3 can't tell.
 function M.machine(id, cb)
-  local env, _, offline = online(id)
+  local env, _, offline = online(id:find("/") and id or id .. "/-")
   if not env then return cb(offline) end
   env.session.rpc("server.getHostResources", vim.empty_dict(), function(err, r)
     if err then return cb(err) end

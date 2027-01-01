@@ -81,6 +81,15 @@ function M.machine_trouble(machine)
   return M.machine_states[machine.status] .. (why and ": " .. draw.line(why) or "")
 end
 
+-- "11.2 / 32.0 GB"
+function M.bytes(used, total)
+  local size, unit = 2 ^ 30, "GB"
+  if total >= 1000 * size then size, unit = 2 ^ 40, "TB" end
+  -- Three digits leave no room for decimals.
+  local text = total >= 100 * size and "%.0f / %.0f " or "%.1f / %.1f "
+  return text:format(used / size, total / size) .. unit
+end
+
 -- The mark of the provider that runs a thread.
 function M.provider_mark(provider)
   if provider == "claude" then return { "✻", "NeoteaClaude" } end

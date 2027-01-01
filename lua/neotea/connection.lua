@@ -323,6 +323,14 @@ function M.new(env, status, ready)
   }
 end
 
+-- Drop the saved token. T3 still knows it until it is revoked there.
+function M.forget(env)
+  if not env.url then return "This machine needs no pairing" end
+  local ok, _, code = uv.fs_unlink(token_file(env))
+  if not ok and code ~= "ENOENT" then return "Cannot delete the token" end
+  env.expires_at = nil
+end
+
 -- Whether a pairing is saved for this machine, as one made in another Neovim would be.
 function M.paired(env) return load(env) ~= nil end
 

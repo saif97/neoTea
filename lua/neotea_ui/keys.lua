@@ -3,7 +3,8 @@ local M = {}
 
 -- The rules for a default key are in CODING_STANDARDS.md, under Keys.
 -- A name with a dot is T3's own, from its keybindings.ts. The others are ours.
--- action, default keys, description, areas (s = threads, c = conversation, i = message box, a = attachments), modes
+-- action, default keys, description, areas (s = threads, c = conversation, i = message box, a = attachments,
+-- m = the machines popup), modes
 local list = {
   { "workspace.focusNext", "<Tab>", "next area: threads, conversation, message box", "sci" },
   { "workspace.focusPrevious", "<S-Tab>", "previous area", "sci" },
@@ -29,7 +30,7 @@ local list = {
   { "up", { "k", "<Up>" }, "up the thread list", "s" },
   { "chat.new", "<localleader>n", "new thread", "sci" },
   { "find", "<localleader>/", "find a thread in all machines, or in the projects shown", "sci" },
-  { "machine", "<localleader>M", "show the threads of some machines, or of all", "sci" },
+  { "machine", "<localleader>M", "show the machines", "sci" },
   { "project", "<localleader>P", "show the threads of some projects, or of all", "sci" },
   { "modelPicker.toggle", "<localleader>m", "choose the model", "sci" },
   { "composer.effort", "<localleader>e", "choose the effort", "sci" },
@@ -43,7 +44,11 @@ local list = {
   { "agents", "<localleader>r", "pick a subagent of this thread, or its parent", "sci" },
   { "sidebar.toggle", "<localleader>t", "show or hide threads", "sci" },
   { "threadPanel.toggle", "<localleader>i", "show or hide the info card", "sci" },
-  { "help", "g?", "show these keys", "scia" },
+  { "toggleMachine", "<Space>", "show or hide the machine's threads", "m" },
+  { "pairMachine", "p", "pair with the machine", "m" },
+  { "reconnectMachine", "r", "connect to the machine again", "m" },
+  { "forgetMachine", "x", "forget the pairing with the machine", "m" },
+  { "help", "g?", "show these keys", "sciam" },
   { "close", "q", "close neotea", "sca" },
 }
 
@@ -75,9 +80,17 @@ function M.label(action, user)
   end
 end
 
+-- The first key of an action, as it is mapped.
+function M.lhs(action, user)
+  for _, item in ipairs(list) do
+    if item[1] == action then return lhs_of(item, user)[1] end
+  end
+end
+
 -- Where a key works, in the order the help shows it.
-local groups = { "Everywhere", "Outside the message box", "Thread list", "Conversation", "Message box", "Attachments" }
+local groups = { "Everywhere", "Outside the message box", "Thread list", "Conversation", "Message box", "Attachments", "Machines" }
 local function group_of(areas)
+  if areas == "m" then return 7 end
   local s, c, i = areas:find("s"), areas:find("c"), areas:find("i")
   if s and c then return i and 1 or 2 end
   return s and 3 or c and 4 or i and 5 or 6
@@ -102,7 +115,8 @@ function M.map(buf, area, user, ui)
     undo[#undo + 1] = function() pcall(vim.keymap.del, modes, lhs, { buffer = buf }) end
   end
   for _, item in ipairs(list) do
-    if item[4]:find(area) then
+    -- The popup of machines maps its own g?.
+    if item[4]:find(area) and not (area == "m" and item[1] == "help") then
       for _, lhs in ipairs(lhs_of(item, user)) do
         map(item[5] or "n", lhs, function()
           -- An action that returns false had no use for the key, so it does what it does in Neovim.

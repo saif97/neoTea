@@ -282,7 +282,7 @@ local function env_of(id)
   local t = find(id)
   local on = t and t.environment
   for _, p in ipairs(projects) do if p.id == id then on = p.environment end end
-  for _, e in ipairs(environments) do if e.id == on then return e end end
+  for _, e in ipairs(environments) do if e.id == (on or id) then return e end end
   return state
 end
 
@@ -307,6 +307,11 @@ function M.shutdown() listeners = {} end
 function M.started() return true end
 function M.refresh() M.calls[#M.calls + 1] = { name = "refresh", args = {} } end
 function M.environments() return environments end
+function M.reconnect(environment_id) M.calls[#M.calls + 1] = { name = "reconnect", args = { environment_id } } end
+function M.forget(environment_id, cb)
+  M.calls[#M.calls + 1] = { name = "forget", args = { environment_id } }
+  cb()
+end
 function M.pair(environment_id, link, cb) call("pair", { environment_id, link }, cb) end
 function M.threads()
   local list = vim.list_extend({}, threads)

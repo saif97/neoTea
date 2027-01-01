@@ -242,6 +242,7 @@ local function start(S)
     if ticks % 5 == 1 then
       screen.draw(S, "card")
       screen.draw(S, "sidebar")
+      if S.popup and S.popup.name == "machines" then S.popup.draw() end
     end
     local thread, running = screen.thread(S), false
     for _, e in ipairs(thread and thread.entries or {}) do

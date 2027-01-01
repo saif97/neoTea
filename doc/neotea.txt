@@ -55,7 +55,7 @@ Ctrl-c           thread.stop
 <localleader>/   find
                  Find a thread in all machines, or in the projects shown
 <localleader>M   machine
-                 Show the threads of some machines, or of all
+                 Show the machines
 <localleader>P   project
                  Show the threads of some projects, or of all
 <localleader>m   modelPicker.toggle
@@ -136,6 +136,17 @@ In the attachments, Enter opens the file. Of the keys above, only i, q, g? and
 Images show as pictures in a terminal with the Kitty graphics protocol and its
 Unicode placeholders, such as Kitty and Ghostty. Formats other than PNG need
 ImageMagick, or on a Mac nothing.
+
+Machines ~
+
+Space            toggleMachine
+                 Show or hide the machine's threads
+p                pairMachine
+                 Pair with the machine
+r                reconnectMachine
+                 Connect to the machine again
+x                forgetMachine
+                 Forget the pairing with the machine
 
 ==============================================================================
 CHANGING KEYS                                           *neotea-changing-keys*

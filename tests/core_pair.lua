@@ -108,6 +108,17 @@ assert(text:find("ok far away: online", 1, true) and text:find("info far away: p
   and text:find("error here: ", 1, true), text)
 assert(far().status == "online", "the check leaves an open connection alone")
 
+-- Forgetting deletes the token and disconnects. Connecting again reads what is saved.
+local id = far().id
+api.reconnect(id)
+wait("online again", function() return far().status == "online" end)
+local forgot
+api.forget(id, function(err) assert(not err, err) forgot = true end)
+assert(forgot and vim.fn.filereadable(file) == 0 and not far().expires_at)
+wait("forgotten", function() return far().status == "unpaired" end)
+api.forget(api.environments()[2].id, function(err) assert(err:find("needs no pairing", 1, true), err) forgot = false end)
+assert(forgot == false)
+
 for _, secret in ipairs({ "CODE", "far-token", "changed" }) do
   assert(not (table.concat(said, "\n") .. text .. vim.fn.execute("messages") .. vim.fn.execute("history all")):find(secret, 1, true), secret)
 end

@@ -65,9 +65,18 @@ The thread list shows the threads of every machine, newest first. Each thread na
 
 Working threads fold away above the settled ones. One that finishes, fails or needs you comes back to the list.
 
-Press `<localleader>M` to show some machines or all. Your own picker opens, because neotea uses `vim.ui.select`. Each choice adds or removes a machine, and the picker opens again until you press `Esc`. Choosing all machines closes it. The shown machine, or how many there are, stands beside `neotea` at the top of the list. The choice stays until you close neotea.
+Press `<localleader>M` to see the machines: the online ones and the rest, and for the selected one its address, load, threads and how long it is paired. Move with `j` and `k`, and close with `q`.
 
-`<localleader>M` also says which machines are not online, and why: the error, or the command to pair, such as `:NeoteaPair desktop`. When the open thread's machine is not online, the frame of the message box says so.
+| Key | What it does | Name |
+|---|---|---|
+| `Space` | Show or hide the machine's threads | `toggleMachine` |
+| `p` | Pair with the machine | `pairMachine` |
+| `r` | Connect to it again | `reconnectMachine` |
+| `x` | Forget the pairing | `forgetMachine` |
+
+The shown machine, or how many there are, stands beside `neotea` at the top of the list. The choice stays until you close neotea.
+
+`x` deletes the token on this computer only. To end its access, revoke it in T3 on that machine. When the open thread's machine is not online, the frame of the message box says why.
 
 Threads of a machine that is not online keep their place and show what was last known. One that was working says Offline or Connecting instead, since whether it still works is unknown. Sending, approving or stopping there says the machine is offline. Your draft stays.
 
@@ -77,11 +86,11 @@ A thread you opened before shows at once, and then catches up. For this neotea k
 
 The info card shows CPU, memory and disk of the machine the thread runs on.
 
-With one machine, none of this shows. With several, the layout is the same.
+With one machine, the list is the same and names no machines.
 
 ## Some projects
 
-Press `<localleader>P` to show some projects or all. It works like `<localleader>M`: choose one after the other, and press `Esc` when you are done. The shown project, or how many there are, stands beside `neotea` at the top of the list.
+Press `<localleader>P` to show some projects or all. Your own picker opens, because neotea uses `vim.ui.select`: choose one after the other, and press `Esc` when you are done. The shown project, or how many there are, stands beside `neotea` at the top of the list.
 
 `<localleader>/` then finds only their threads, and `<localleader>n` offers only them. With one project shown, `<localleader>n` starts there without asking.
 
@@ -134,7 +143,7 @@ The name in the last column is what you use to change a key. A name with a dot i
 | `j`, `k` | Move in the thread list | `down`, `up` |
 | `<localleader>n` | New thread | `chat.new` |
 | `<localleader>/` | Find a thread in your own picker: all machines or the projects shown, settled ones last | `find` |
-| `<localleader>M` | Show the threads of some machines, or of all | `machine` |
+| `<localleader>M` | Show the machines | `machine` |
 | `<localleader>P` | Show the threads of some projects, or of all | `project` |
 | `<localleader>m` | Choose the model | `modelPicker.toggle` |
 | `<localleader>e` | Choose the effort | `composer.effort` |
@@ -292,7 +301,7 @@ Two more options set sizes: `sidebar_width` (46) and `text_width` (100). You can
 
 ### Components
 
-The components are `sidebar`, `conversation`, `composer`, `card` and `help`. Each is one file in [lua/neotea_ui/components](lua/neotea_ui/components). It returns a table with `render(ctx)`, which returns a list of rows. Fields you leave out keep their defaults.
+The components are `sidebar`, `conversation`, `composer`, `card`, `help` and `machines`. Each is one file in [lua/neotea_ui/components](lua/neotea_ui/components). It returns a table with `render(ctx)`, which returns a list of rows. Fields you leave out keep their defaults.
 
 ```lua
 segment = { "text", "HighlightGroup", bg = "HighlightGroup", act = action, url = "https://..." }
@@ -337,7 +346,8 @@ action  = { "open", thread_id }  -- a name from actions.lua with its arguments, 
 
 Some components have more fields:
 
-- `card` and `help`: `width`.
+- `card`, `help` and `machines`: `width`.
+- `machines`: `footer(ctx)` returns the segments in its bottom border. `ctx.selected` is the machine, `ctx.visible` the ids of those whose threads show, `ctx.counts` its `working` and `needs` threads, and `ctx.show_keys` is set after `g?`.
 - `conversation`: `title(ctx)` returns the segments of the top bar.
 - `composer`: `placeholder(ctx)` returns the hint text. `layout(ctx)` returns the frame's height and where the message box sits in it, and makes room for `ctx.strip` rows of attachments above the box. `ctx.attachments` lists them. `thumbnails(ctx)` returns the rows of pictures above them, with the ids of those in it in `shown`. `ctx.strip` counts these rows, and `render` gets them as `ctx.thumbnails` and the other attachments as `ctx.listed`. If you replace `render` and not `thumbnails`, there are none. `ctx.below` is how many lines of the conversation are hidden below its window.
 
