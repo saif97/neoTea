@@ -1,6 +1,6 @@
 -- One machine's connection to T3: token, identity check, pairing, requests, streams, reconnecting. T3's own API: HTTP
 -- snapshots plus Effect RPC over the /ws WebSocket. See packages/contracts in the T3 source.
-local http, ws, entries = require("neotea.http"), require("neotea.ws"), require("neotea.entries")
+local http, ws, entries, dpop = require("neotea.http"), require("neotea.ws"), require("neotea.entries"), require("neotea.dpop")
 local uv = vim.uv
 local M = {}
 local token_dir = vim.fn.stdpath("state") .. "/neotea"
@@ -26,7 +26,9 @@ local function decode(body)
 end
 
 ---------------------------------------------------------------- tokens
--- One file per environment: { environment = T3's id of the server it is for, token, expires_at }.
+-- One file per environment: { environment = T3's id of the server it is for, token, expires_at }. A pairing that renews
+-- itself also has `key`, our private key, and `token_expires_at`: its tokens last an hour, and `expires_at` is when it
+-- lapses if not renewed.
 local function token_file(env) return token_dir .. "/" .. env.file .. ".json" end
 local function read(path) return table.concat(vim.fn.readfile(path), "\n") end
 
@@ -61,6 +63,27 @@ local function save(env, saved)
   return false
 end
 
+local window = 30 * 86400 -- T3's RENEWABLE_SESSION_WINDOW
+local margin = 600 -- renew this long before a token ends
+
+-- What T3 answers to /oauth/token, checked.
+local function granted(reply)
+  local got = decode(reply)
+  assert((got.token_type == "Bearer" or got.token_type == "DPoP") and got.access_token:match("^[%w%p]+$"))
+  assert(type(got.expires_in) == "number")
+  return got
+end
+
+local function form(fields)
+  local body = {}
+  for name, value in pairs(fields) do body[#body + 1] = name .. "=" .. value end
+  return table.concat(body, "&")
+end
+
+local exchange = "urn:ietf:params:oauth:grant-type:token-exchange"
+local access_token = "urn:ietf:params:oauth:token-type:access_token"
+local clocks = "T3 refused our proof because the two machines' clocks differ"
+
 -- The address and T3's id of the server on this machine, from its own files.
 local function this_machine()
   local dir = vim.fn.expand("~/.t3/userdata/")
@@ -83,7 +106,8 @@ local function reach(url, scope, cb)
         if failed or status ~= 200 then return cb(failed or "T3 HTTP error " .. status) end
         if not t3 then return cb("This is not a T3 server") end
         if server.orchestrationProtocolVersion ~= 2 then return cb("Its T3 version does not fit this neotea (expected protocol 2)") end
-        cb(nil, peers[i], server.environmentId)
+        local renews = type(server.capabilities) == "table" and server.capabilities.accessTokenRenewal == true
+        cb(nil, peers[i], server.environmentId, renews)
       end)
     end
     try(1)
@@ -122,9 +146,17 @@ local function open(env, ready, online, lost)
     end
   end
 
-  local function rejected()
+  local prove, renewing, tried = nil, false, 0
+
+  local function rejected(body)
     local saved = load(env)
     if saved and saved.token ~= token then return fail("T3 rejected an old token, using the new one") end
+    if saved and saved.key then
+      -- Only renewing can tell whether the pairing is still good, so nothing is thrown away here.
+      if type(body) == "string" and body:find("time_window", 1, true) then return fail(clocks) end
+      env.stale = token
+      return fail("T3 rejected the token, renewing it")
+    end
     uv.fs_unlink(token_file(env))
     if env.url then
       env.expires_at = nil
@@ -185,9 +217,12 @@ local function open(env, ready, online, lost)
 
   -- The server has shown that it is the one this token is for.
   local function enter(peer, id)
+    s.peer = peer
     function s.get(path, cb)
-      http.request(peer, "/api/orchestration/" .. path, { scope = scope, token = token }, guard(function(err, status, body)
-        if status == 401 then return rejected() end
+      local full = "/api/orchestration/" .. path
+      local proof = prove and prove("GET", peer.authority, full, token)
+      http.request(peer, full, { scope = scope, token = token, proof = proof }, guard(function(err, status, body)
+        if status == 401 then return rejected(body) end
         if err or status ~= 200 then return cb(err or "T3 HTTP error " .. status) end
         local ok, data = pcall(decode, body)
         if not ok then return cb(invalid) end
@@ -220,11 +255,12 @@ local function open(env, ready, online, lost)
       end))
     end
     local reader = ws.reader(receive)
-    http.request(peer, ws_path, { scope = scope, token = token, receive = guard(function(data)
+    local proof = prove and prove("GET", peer.authority, ws_path, token)
+    http.request(peer, ws_path, { scope = scope, token = token, proof = proof, receive = guard(function(data)
       if not data then return fail("T3 disconnected") end
       reader(data)
     end) }, guard(function(err, status, sock)
-      if status == 401 then return rejected() end
+      if status == 401 then return rejected(sock) end
       if err or status ~= 101 then return fail(err or "T3 HTTP error " .. status) end
       socket = sock
       s.get("shell", function(e, snapshot)
@@ -236,6 +272,48 @@ local function open(env, ready, online, lost)
         online()
       end)
     end))
+  end
+
+  -- Trade the token, expired or not, for a fresh one on the same pairing. `cb(saved)` once it is stored.
+  local function renew(peer, saved, cb)
+    renewing, tried = true, uv.now()
+    local body = form({ grant_type = exchange, subject_token = saved.token, subject_token_type = access_token,
+      requested_token_type = access_token })
+    local proof = prove("POST", peer.authority, "/oauth/token")
+    http.request(peer, "/oauth/token", { scope = scope, body = body, proof = proof }, guard(function(err, status, reply)
+      renewing = false
+      if status == 401 then
+        if reply:find("time_window", 1, true) then return cb(nil, clocks) end
+        token = saved.token
+        -- Another Neovim may have renewed or paired meanwhile.
+        local now = load(env)
+        if now and now.token ~= token then return fail("T3 rejected an old token, using the new one") end
+        uv.fs_unlink(token_file(env))
+        env.expires_at, env.renews = nil, nil
+        return fail("The pairing has expired or was revoked. Run t3 pair on that machine, then :NeoteaPair here", true, true)
+      end
+      if err or status ~= 200 then return cb(nil, err or "Cannot renew the token: T3 HTTP error " .. status) end
+      local got = granted(reply)
+      assert(got.token_type == "DPoP")
+      local now = os.time()
+      local fresher = { environment = saved.environment, key = saved.key, token = got.access_token,
+        token_expires_at = now + got.expires_in, expires_at = now + window }
+      if not save(env, fresher) then return cb(nil, "Cannot store T3 token") end
+      env.expires_at = fresher.expires_at
+      cb(fresher)
+    end))
+  end
+
+  -- While connected: T3 keeps the socket open only if the token is renewed before it ends.
+  local function keep_fresh(peer)
+    if renewing or uv.now() - tried < 30000 then return end
+    local saved = load(env)
+    if not saved or not saved.key then return end
+    -- Renewed or paired by another Neovim.
+    token = saved.token
+    env.expires_at = time(saved.expires_at)
+    if (time(saved.token_expires_at) or 0) - os.time() > margin then return end
+    renew(peer, saved, function(fresher) if fresher then token = fresher.token end end)
   end
 
   -- Only for this machine, where the t3 command can issue a token.
@@ -261,12 +339,20 @@ local function open(env, ready, online, lost)
       tick = now
       if now - last > 15000 then return fail("T3 connection timed out") end
       if socket then send({ _tag = "Ping" }) end
+      if socket and prove then keep_fresh(s.peer) end
     end)))
 
     local saved, url, id = load(env), env.url, nil
     if url then
       if not saved then return fail("Not paired. Run t3 pair on that machine, then :NeoteaPair here", true, true) end
-      id, env.expires_at = saved.environment, time(saved.expires_at)
+      id, env.expires_at, env.renews = saved.environment, time(saved.expires_at), saved.key ~= nil or nil
+      if saved.key then
+        local why = dpop.unavailable()
+        if why then return fail("This pairing needs OpenSSL 3 to sign with. " .. why, true) end
+        local ok, made = pcall(dpop.prover, saved.key)
+        if not ok then return fail("The saved key is damaged. Pair again with :NeoteaPair", true, true) end
+        prove = made
+      end
     else
       url, id = this_machine()
       if not url then return fail("Start T3 on this machine") end
@@ -283,7 +369,14 @@ local function open(env, ready, online, lost)
         token = value
         enter(peer, id)
       end
-      if saved then go(saved.token) else new_token(id, go) end
+      if not saved then return new_token(id, go) end
+      local stale = env.stale == saved.token
+      env.stale = nil
+      if not prove or not stale and (time(saved.token_expires_at) or 0) - os.time() > margin then return go(saved.token) end
+      renew(peer, saved, function(fresher, problem)
+        if not fresher then return fail(problem) end
+        go(fresher.token)
+      end)
     end))
   end
   return s
@@ -326,6 +419,9 @@ end
 -- Whether a pairing is saved for this machine, as one made in another Neovim would be.
 function M.paired(env) return load(env) ~= nil end
 
+-- Why pairings here cannot renew themselves, or nil.
+M.no_renewal = dpop.unavailable
+
 -- Trade a one-time link from `t3 pair` for a token of our own. `cb(err)`.
 function M.pair(env, link, cb)
   if not env.url then return cb("This machine needs no pairing") end
@@ -342,23 +438,30 @@ function M.pair(env, link, cb)
       end
     end
   end
-  reach(env.url, scope, step(function(peer, id)
-    local body = {}
-    for name, value in pairs({
-      grant_type = "urn:ietf:params:oauth:grant-type:token-exchange", subject_token = code,
-      subject_token_type = "urn:t3:params:oauth:token-type:environment-bootstrap",
-      requested_token_type = "urn:ietf:params:oauth:token-type:access_token",
-      scope = table.concat(scopes, "%20"), client_label = "neotea",
-    }) do body[#body + 1] = name .. "=" .. value end
-    http.request(peer, "/oauth/token", { scope = scope, body = table.concat(body, "&") }, step(function(status, reply)
+  reach(env.url, scope, step(function(peer, id, renews)
+    local body = form({
+      grant_type = exchange, subject_token = code, subject_token_type = "urn:t3:params:oauth:token-type:environment-bootstrap",
+      requested_token_type = access_token, scope = table.concat(scopes, "%20"), client_label = "neotea",
+    })
+    -- Bind the token to a key of our own, so that it renews. Only for a T3 that renews: others would end it in an hour.
+    local key, proof
+    if renews and not dpop.unavailable() then
+      key = dpop.generate()
+      proof = dpop.prover(key)("POST", peer.authority, "/oauth/token")
+    end
+    http.request(peer, "/oauth/token", { scope = scope, body = body, proof = proof }, step(function(status, reply)
+      if status == 401 and reply:find("time_window", 1, true) then return clocks end
       if status == 401 then return "T3 refused the link. It was used, has expired, or is from another machine" end
       if status ~= 200 then return "T3 did not accept the link (HTTP " .. status .. ")" end
-      local got = decode(reply)
-      assert(got.token_type == "Bearer" and got.access_token:match("^[%w%p]+$"))
+      local got = granted(reply)
+      local bound = got.token_type == "DPoP"
+      assert(key or not bound)
       for _, name in ipairs(scopes) do
         if not vim.list_contains(vim.split(got.scope, " "), name) then return "The link must allow " .. table.concat(scopes, " and ") end
       end
-      local saved = { environment = id, token = got.access_token, expires_at = os.time() + got.expires_in }
+      local now = os.time()
+      local saved = { environment = id, token = got.access_token, expires_at = now + got.expires_in }
+      if bound then saved.key, saved.token_expires_at, saved.expires_at = key, saved.expires_at, now + window end
       if not save(env, saved) then return "Cannot store T3 token" end
       vim.schedule(cb)
     end))

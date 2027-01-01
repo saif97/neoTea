@@ -48,7 +48,7 @@ function M.resolve(url, scope, cb)
   request = uv.getaddrinfo(host, nil, { socktype = "stream" }, answer)
 end
 
--- `cb(err, status, body)`. With `o.receive` this asks for a WebSocket: after `cb(nil, 101, socket)`,
+-- `cb(err, status, body)`. `o.token` signs in, `o.proof` is the DPoP proof that goes with it. With `o.receive` this asks for a WebSocket: after `cb(nil, 101, socket)`,
 -- `o.receive` gets each piece of data, and nil at the end.
 -- With `o.source` = { size, type, next(cb) } this POSTs a body that is never held whole: `next` calls `cb(err, data)`
 -- for each piece and `cb()` at the end, and the pieces must add up to `size`. One piece is in flight at a time.
@@ -73,7 +73,8 @@ function M.request(peer, path, o, cb)
 
   local key = o.receive and vim.base64.encode(uv.random(16))
   local head = { ((o.body or source) and "POST " or "GET ") .. path .. " HTTP/1.1", "Host: " .. peer.authority, "x-t3-orchestration-protocol: 2" }
-  if o.token then head[#head + 1] = "Authorization: Bearer " .. o.token end
+  if o.token then head[#head + 1] = "Authorization: " .. (o.proof and "DPoP " or "Bearer ") .. o.token end
+  if o.proof then head[#head + 1] = "DPoP: " .. o.proof end
   if source then
     vim.list_extend(head, { "Content-Type: " .. source.type, "Content-Length: " .. source.size })
   elseif o.body then

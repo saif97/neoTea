@@ -59,7 +59,7 @@ Then pair with each other machine:
 2. Run `t3 pair --label neotea` there. The link works once, for five minutes.
 3. Run `:NeoteaPair desktop` here and paste the link.
 
-A pairing lasts 30 days. `:checkhealth neotea` says when to pair again.
+A pairing renews itself while used, and lapses after 30 days unused. This needs OpenSSL 3 (a stock macOS has none: `brew install openssl@3`) and clocks within five minutes of each other. Without OpenSSL, it lasts 30 days. `:checkhealth neotea` says which you have.
 
 ## Commands
 
@@ -131,7 +131,7 @@ To change a key, use its name from the last column. See [Customizing](docs/guide
 
 neotea has no TLS, and connects only to this machine and to Tailscale addresses.
 
-- Another device in your tailnet could pose as your T3 server and receive the token. Only pair with machines in a tailnet you trust ([#24](https://github.com/saif97/neoTea/issues/24)).
+- Another device in your tailnet could pose as your T3 server, see what you send and receive the token. A pairing that renews makes a stolen token useless without the key, but nothing yet proves which server answers. Only pair with machines in a tailnet you trust ([#24](https://github.com/saif97/neoTea/issues/24)).
 - On a computer you share with others, another user could take T3's port while it is stopped and receive the token.
 - Tokens and copies of threads are files that only your user can read.
 - Copies of opened threads are plain text, in `stdpath("cache")/neotea/threads/`. They expire after 30 days, and you can delete them at any time.
