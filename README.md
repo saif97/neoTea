@@ -131,6 +131,7 @@ To change a key, use its name from the last column. See [Customizing](docs/guide
 
 neotea has no TLS, and connects only to this machine and to Tailscale addresses.
 
+- For this machine, neotea runs `t3 auth session issue` to get itself a 30-day token, kept in `stdpath("state")/neotea/`.
 - Another device in your tailnet could pose as your T3 server and receive the token. Only pair with machines in a tailnet you trust ([#24](https://github.com/saif97/neoTea/issues/24)).
 - On a computer you share with others, another user could take T3's port while it is stopped and receive the token.
 - Tokens and copies of threads are files that only your user can read.
