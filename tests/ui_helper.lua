@@ -38,6 +38,11 @@ function M:settle(ms)
   vim.wait(ms or 120)
   self:lua("vim.cmd.redraw()")
 end
+-- Wait for a redraw that is on its way. After a slow draw it can be further off than settle() waits.
+function M:idle()
+  self:lua("vim.wait(5000, function() return not ui.state.pending end)")
+  self:settle(0)
+end
 function M:keys(...)
   for _, keys in ipairs({ ... }) do
     vim.rpcrequest(self.chan, "nvim_input", keys)

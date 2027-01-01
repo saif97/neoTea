@@ -60,6 +60,8 @@ local function pretty(lhs)
   return (lhs:gsub("<(.-)>", function(key)
     if key:lower() == "localleader" or key:lower() == "leader" then
       local leader = vim.fn.keytrans(vim.api.nvim_replace_termcodes("<" .. key .. ">", true, true, true))
+      -- Neovim 0.13 names the backslash <Bslash>.
+      if leader == "<Bslash>" then return "\\" end
       return leader == "<Space>" and "Space " or leader
     end
     return names[key:lower()] or key:gsub("^[cC]%-", "Ctrl-")
