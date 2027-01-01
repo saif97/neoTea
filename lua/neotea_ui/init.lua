@@ -136,6 +136,7 @@ local function autocmds(S)
     if not screen.on_screen(S) then return end
     local moved = vim.v.event[tostring(S.win.conversation)]
     if moved then screen.scrolled(S, moved.topline) end
+    if vim.v.event[tostring(S.win.sidebar)] then screen.sidebar_scrolled(S) end
     requests.look(S)
   end)
   on("ColorScheme", function() highlights.apply(S.config.highlights) images.highlight() end)

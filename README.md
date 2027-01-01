@@ -161,7 +161,7 @@ Your draft and its attachments stay with their thread, and a failed send puts th
 
 ## Scrolling
 
-The conversation stops scrolling at its last line. When there is more below the window, the frame of the message box shows how many lines. Click the count, or press `G` in the conversation, to go to the end.
+The conversation and the thread list stop scrolling at their last line. When there is more of the conversation below the window, the frame of the message box shows how many lines. Click the count, or press `G` in the conversation, to go to the end.
 
 At the end, the view follows new text. Move the cursor or scroll up to stop that.
 
